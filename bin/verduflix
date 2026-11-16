@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# verduflix — search and download media into the Plex library.
+# Thin wrapper so agents and humans can call `verduflix <query>` from anywhere.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "${here}/../tools/framextv_dl.py" "$@"

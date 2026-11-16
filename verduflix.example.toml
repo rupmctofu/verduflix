@@ -1,0 +1,37 @@
+# verduflix — plantilla de configuración
+#
+# NO copies este fichero a mano ni lo edites: es documentación ejecutable.
+# La configuración real se genera con
+#
+#     python3 tools/framextv_dl.py config init      # o: verduflix config init
+#
+# y vive FUERA del repositorio, en la ruta efectiva que el comando imprime.
+# Toda clave es opcional: lo que no aparezca usa su default de fábrica.
+#
+# Ruta efectiva del fichero, por orden:
+#   1. $VERDUFLIX_CONFIG              (ruta explícita, gana siempre)
+#   2. $XDG_CONFIG_HOME/verduflix/config.toml
+#   3. $HOME/.config/verduflix/config.toml
+#
+# Precedencia de cada valor: flag > entorno > este fichero > default.
+
+# Raíz de la biblioteca que Plex ya escanea. Dentro se usan movies/ y tv/.
+# media_root = "/ruta/a/tu/biblioteca"
+
+# Idioma de audio aceptado por defecto: castellano | latino | vose | vo | any.
+# audio = "castellano"
+
+# Fuentes habilitadas. El CLI solo consulta estas con --fuente auto.
+# sources = ["framextv", "seriesflix", "pelisflix"]
+
+# Descargas de segmento en paralelo. En un host modesto, 2 es el máximo sano.
+# workers = 2
+
+# Idioma de subtítulos por defecto (solo framextv los trae). Desactivado si se omite.
+# subs = "es"
+
+# Scratch de segmentos. Si se omite: <media_root>/.framextv-tmp
+# work_dir = "/ruta/a/tu/scratch"
+
+# Registro SQLite de descargas. Si se omite: data/framextv.db del repositorio.
+# db = "/ruta/a/tu/registro.db"

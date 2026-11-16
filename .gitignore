@@ -1,0 +1,15 @@
+# Bytecode y temporales de Python
+__pycache__/
+*.pyc
+
+# Registro SQLite y sus ficheros auxiliares (WAL/SHM)
+data/*.db
+data/*.db-*
+
+# Scratch de pruebas manuales y descargas de humo
+_e2e/
+.framextv-tmp/
+output/
+
+# Logs
+*.log
