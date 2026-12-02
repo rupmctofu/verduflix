@@ -151,7 +151,19 @@ def _http_get(url: str, **kwargs) -> requests.Response:
 # El modo "auto" del agregador devuelve vacío de forma intermitente; probar
 # proveedores explícitos en orden hasta que uno responda. El que funciona se
 # recuerda para el resto del proceso (clave al bajar una temporada completa).
-PROVIDER_ORDER = ["bowler", "headhunter", "cinejoy", "super_barbarian", "valkyrie", "miner", "auto"]
+# Proveedores que el API acepta hoy (/api/providers, verificado el 2026-12-01).
+# Retiró `valkyrie`, `cinejoy` y `auto`: pedirlos devuelve 404 "unknown_provider"
+# y solo gasta peticiones antes de fallar. Los que anuncian multi-idioma van
+# primero, que es lo que sostiene la política de audio. La lista es corta a
+# propósito: cada nombre muerto cuesta una petición por archivo.
+PROVIDER_ORDER = [
+    "bowler",
+    "headhunter",
+    "super_barbarian",
+    "royal_champion",
+    "giant",
+    "monk",
+]
 _preferred_provider: str | None = None
 
 # Fuentes soportadas por el pipeline. "framextv" vive en este módulo; el resto
@@ -665,6 +677,31 @@ def ffprobe_bin() -> str:
 # ------------------------------------------------------------------------- API
 
 
+def _api_rejection(exc: Exception) -> str | None:
+    """Mensaje del API cuando rechaza la petición por semántica.
+
+    Un 404 con `{"error": "Unknown provider ..."}` es una respuesta clara, no una
+    caída: reportarla como "API no disponible" manda a buscar el problema donde no
+    está. Sin cuerpo JSON utilizable devuelve `None` y el failover sigue.
+    """
+    response = getattr(exc, "response", None)
+    if response is None:
+        return None
+    try:
+        data = response.json()
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    message = str(data.get("error") or "")
+    code = str(data.get("code") or "")
+    if not message and not code:
+        return None
+    if message and code:
+        return f"{message} ({code})"
+    return message or code
+
+
 def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> dict:
     last: Exception | None = None
     for base in API_BASES:
@@ -675,6 +712,9 @@ def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> 
             r.raise_for_status()
             return r.json()
         except Exception as exc:  # failover entre espejos de la API
+            rejection = _api_rejection(exc)
+            if rejection:
+                raise FrameXError(f"API rechazó {path}: {rejection}")
             last = exc
     raise FrameXError(f"API no disponible: {last}")
 

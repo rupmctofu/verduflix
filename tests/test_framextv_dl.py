@@ -8,6 +8,8 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+
+import requests
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -478,3 +480,51 @@ class SessionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class ApiProviderTest(unittest.TestCase):
+    """El API retiró proveedores y lo dice con un 404 que hay que propagar."""
+
+    # Roster vivo según /api/providers (verificado el 2026-12-01).
+    LIVE_AVAILABLE = {
+        "royal_champion", "bowler", "balloon", "giant", "dragon_rider",
+        "super_barbarian", "musketeer", "monk", "headhunter", "vidnest",
+        "vidly", "bigdaddy", "little_prince",
+    }
+
+    def test_provider_order_only_lists_live_providers(self):
+        self.assertTrue(dl.PROVIDER_ORDER)
+        retired = set(dl.PROVIDER_ORDER) - self.LIVE_AVAILABLE
+        self.assertEqual(retired, set(), f"proveedores retirados: {sorted(retired)}")
+
+    def test_provider_order_drops_the_dead_auto_fallback(self):
+        self.assertNotIn("auto", dl.PROVIDER_ORDER)
+        self.assertNotIn("valkyrie", dl.PROVIDER_ORDER)
+
+    def test_api_rejection_is_reported_instead_of_api_down(self):
+        resp = mock.Mock(status_code=404)
+        resp.raise_for_status.side_effect = requests.exceptions.HTTPError("404", response=resp)
+        resp.json.return_value = {
+            "success": False, "sources": [], "subtitles": [],
+            "error": 'Unknown provider "valkyrie"', "code": "unknown_provider",
+        }
+        with mock.patch.object(dl, "_http_get", return_value=resp), \
+             mock.patch.object(dl, "API_BASES", ["https://api.test"]):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl._api_call("/api/stream", {"provider": "valkyrie"})
+        message = str(ctx.exception)
+        self.assertIn("unknown_provider", message)
+        self.assertIn("valkyrie", message)
+        self.assertNotIn("API no disponible", message)
+
+    def test_transport_failure_still_tries_the_next_mirror(self):
+        dead = mock.Mock(status_code=503)
+        dead.raise_for_status.side_effect = requests.exceptions.HTTPError("503", response=dead)
+        dead.json.side_effect = ValueError("sin cuerpo JSON")
+        ok = mock.Mock(status_code=200)
+        ok.raise_for_status = lambda: None
+        ok.json.return_value = {"sources": [{"type": "hls", "url": "https://cdn/x.m3u8"}]}
+        with mock.patch.object(dl, "_http_get", side_effect=[dead, ok]), \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
+            data = dl._api_call("/api/stream", {"provider": "bowler"})
+        self.assertEqual(data["sources"][0]["url"], "https://cdn/x.m3u8")
