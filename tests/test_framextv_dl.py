@@ -517,6 +517,36 @@ class ApiProviderTest(unittest.TestCase):
         self.assertIn("valkyrie", message)
         self.assertNotIn("API no disponible", message)
 
+    def test_semantic_rejection_does_not_abort_the_failover(self):
+        """Un espejo que rechaza no puede impedir que otro sirva la petición."""
+        rejected = mock.Mock(status_code=404)
+        rejected.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            "404", response=rejected
+        )
+        rejected.json.return_value = {"success": False, "error": 'Unknown provider "x"',
+                                      "code": "unknown_provider"}
+        ok = mock.Mock(status_code=200)
+        ok.raise_for_status = lambda: None
+        ok.json.return_value = {"sources": [{"type": "hls", "url": "https://cdn/b.m3u8"}]}
+        with mock.patch.object(dl, "_http_get", side_effect=[rejected, ok]), \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
+            data = dl._api_call("/api/stream", {"provider": "bowler"})
+        self.assertEqual(data["sources"][0]["url"], "https://cdn/b.m3u8")
+
+    def test_rejection_is_reported_when_every_mirror_rejects(self):
+        rejected = mock.Mock(status_code=404)
+        rejected.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            "404", response=rejected
+        )
+        rejected.json.return_value = {"success": False, "error": 'Unknown provider "x"',
+                                      "code": "unknown_provider"}
+        with mock.patch.object(dl, "_http_get", return_value=rejected), \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl._api_call("/api/stream", {"provider": "x"})
+        self.assertIn("unknown_provider", str(ctx.exception))
+        self.assertNotIn("API no disponible", str(ctx.exception))
+
     def test_transport_failure_still_tries_the_next_mirror(self):
         dead = mock.Mock(status_code=503)
         dead.raise_for_status.side_effect = requests.exceptions.HTTPError("503", response=dead)
