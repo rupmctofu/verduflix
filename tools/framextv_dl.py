@@ -163,6 +163,13 @@ PROVIDER_ORDER = [
     "royal_champion",
     "giant",
     "monk",
+    # Añadidos tras probarlos contra un episodio real (2026-12-01): devuelven
+    # fuente con CDN accesible, mientras los demás disponibles contestaban
+    # "no working streams". Los que fallan cuestan una petición y se descartan.
+    "balloon",
+    "dragon_rider",
+    "little_prince",
+    "executioner",
 ]
 _preferred_provider: str | None = None
 
@@ -691,7 +698,9 @@ def _api_rejection(exc: Exception) -> str | None:
     # del espejo (u origen), y decir "el API rechazó" ahí manda a mirar donde no
     # está el problema.
     status = getattr(response, "status_code", 0) or 0
-    if not 400 <= status < 500:
+    # 408 (timeout del servidor) y 429 (rate limit) son transitorios aunque sean
+    # 4xx: conservan el mensaje de caída para que el llamador pueda reintentar.
+    if not 400 <= status < 500 or status in (408, 429):
         return None
     try:
         data = response.json()
