@@ -1,0 +1,97 @@
+# Optimize verduflix performance and green the tree
+
+Branch `feat/optimize-perf` off `main` (`22794db`). Audit-driven: fix the red
+suite, then remove the measurable costs found in the read-only audit
+(python-level HTTP, repeated probes, unbounded subprocesses, stale docs).
+
+## Specs
+
+- **S1** — user: "quiero que lo auditemos para optimizarlo".
+- **S2** — user's chosen route "Fase 0 + 1: árbol verde y luego rendimiento",
+  described as: "Arreglo los 2 tests rojos, commiteo el audio VO y aplico Session
+  + ffprobe único + timeouts. Lo más rentable."
+- **S3** — commits are authored as `Albert Verdú Llinares
+  <18669273+verdulife@users.noreply.github.com>`, configured repo-local.
+- **S4** — the suite is the only documented check: `make test` from the repo root
+  must end `OK`. `Ran N tests` is reported, never summarized.
+- **S5** — audit constraint inherited from the repo: no network in tests, all
+  scratch state under system temp, library permissions `0644`/`02775` unchanged.
+
+## Tasks
+
+| ID | Spec | Route | Evidence |
+| --- | --- | --- | --- |
+| T1 | S2 | inline | commit `6dac92f` — commit the finished audio-VO work |
+| T2 | S2, S4 | inline | commit `acd2b61` — one frameXTV request per term and resolution (was: 2) |
+| T3 | S2, S4 | inline | commit `0f880c8` — ffmpeg timeout + no leftover `*.part.mp4` |
+| T4 | S2, S4 | inline | commit `020b8bd` — one `ffprobe` per finished file (`verify` count 2→1) |
+| T5 | S2, S4 | inline | commit `68eef47` — one `requests.Session` per thread via `_http_get` |
+| T6 | S2 | inline | commit `ebbd052` — RAM 3.7 GiB → 2.9 GiB (7 places) + the test asserting it |
+| T7 | S2, S4 | inline | commit `86e2c50` — `extract_source` reports the HTTP status of a dead page |
+| T8 | S2 | inline | commit the audit follow-up list for Fase 2/3 in this doc |
+
+Slice boundary: **slice 1 = T1-T3 (413 authored lines)**, **slice 2 = T4-T7 (189
+more, 602 total)**. Each commit is one reviewable unit; if this ever becomes a PR
+it needs the chained-PR treatment (two slices), not one 600-line diff. Delivery
+stays local: no push, no PR without an explicit decision. Fase 2 (scrape_common,
+split `framextv_dl`) and Fase 3 (bot-era registry surface, 7 orphaned scripts) are
+not in this branch.
+
+## Fase 2/3 — follow-up (not in this branch)
+
+Left out on purpose; each one needs its own task and, for the first two, its own
+review slice.
+
+1. `scrape_common.py`: `framextv_seriesflix.py:57-120` and
+   `framextv_pelisflix.py:60-123` are ~150 lines of identical `_get`/`_host`/
+   `_clean_title`/`_year_of`/`parse_*`/retry code.
+2. Split `framextv_dl.py` (2.4k lines) along seams that already exist:
+   resolve/rank, paths+permissions, stream/segments, audio gate, presentation.
+   Do it after a download-engine test suite exists (`download_segments`, disk
+   guard, remux failure, native subtitles, `import_media`).
+3. Retry budget: adapter retries (3) multiply with extractor retries (6) — up to
+   18 page GETs per embed with sleeps summing to minutes. The blocking-audio path
+   also probes up to 10 candidates serially.
+4. `framextv_registry.py:76-88` still carries bot-era surface (`pending_deletions`,
+   `pending_selections`, `settings`) in a repo whose `AGENTS.md` says there is no bot.
+5. Seven maintenance scripts are a second, untested product with a stale host
+   (`seriesflixhd.win` vs `.boats` in the adapters) and their own SQLite file.
+   Decide: subcommands over a shared module, or delete.
+6. Precedence is wired twice: `resolve(flag=…)` exists in `vf_config.py` but only
+   tests call it, so `config show` never reports a real `flag` origin.
+7. Smaller debts: `choose_item`/`pick_nupload_url`/`BASE` have no production
+   caller; `_preferred_provider` mutates module state; `extract_episode` prints
+   progress from library code (only `--json` survives, via global stdout redirect);
+   the free-space guard compares only the estimate although the transient footprint
+   is ~2.2×; both `downloads` queries load the whole table and filter in Python.
+
+## Log
+
+- **L1** — user: "el proyecto de verduflix está por aqui?" → confirmed
+  `/home/rup/projects/verduflix`, 11 files uncommitted.
+- **L2** — user: "quiero que lo auditemos para optimizarlo".
+- **L3** — audit (read-only, one `gentle-ai-explore` + parent spot checks):
+  `make test` → `Ran 422 tests`, `FAILED (failures=2)`
+  (`test_default_provider_keeps_framextv_behaviour` in both adapters). The two
+  failures reproduce on a pristine `git archive HEAD` copy, so `main` shipped red.
+- **L4** — user chose route "phase0-1". Commits authored as S3, repo-local config.
+- **L5** — T2 diagnosis: with `provider="auto"`, `search_all` queries frameXTV
+  with the literal term and the canonical TMDB resolver then queried the same API
+  with the same text. Fixed with a per-resolution memo; `test_auto_retries_with_the_tmdb_title`
+  still passes because a mocked `search_all` leaves the memo cold.
+- **L6** — T3 RED observed on the pre-fix copy: `TimeoutExpired` escaped `remux`
+  and `*.part.mp4` survived. GREEN after the fix: `Ran 426 tests`, `OK`.
+- **L7** — audit false positive recorded: `estimate_bytes` already uses
+  `stream=True` and reads headers only; it does not download the first segment.
+  No change made.
+- **L8** — T4 RED by inspection: `_download_one` (old line 1598) and
+  `download_item` (old line 1862) both called `verify`; the new assertion
+  `verify.call_count == 1` pins the fix. GREEN: `Ran 428 tests`, `OK`.
+- **L9** — T5: the tests patched `dl.requests.get`, a seam that no longer exists
+  after the session change; they now patch `_http_get`. The session is thread-local
+  because `requests.Session` is not thread-safe and segments run in a pool. GREEN:
+  `Ran 430 tests`, `OK`.
+- **L10** — T6 checked against the box: `free -h` → `Mem: 2.9Gi`. T7 RED observed
+  first (`'404' not found in 'nupload sin token sesz…'`), then GREEN.
+- **L11** — final suite for this branch: `Ran 431 tests`, `OK` (`make test` from the
+  repo root reports the same run).
