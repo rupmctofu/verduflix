@@ -210,7 +210,7 @@ class ResolveBudgetTest(unittest.TestCase):
         get.assert_not_called()
         sleep.assert_not_called()
 
-    def test_extract_stops_trying_candidates_once_the_budget_is_gone(self):
+    def test_extract_does_not_touch_the_network_with_an_expired_budget(self):
         html = "<html>" + "x" * 3000 + '<a data-url="x">'
         resp = mock.Mock(text=html, status_code=200)
         expired = time.monotonic() - 1
@@ -223,7 +223,8 @@ class ResolveBudgetTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 ex.extract("https://seriesflixhd.boats/episodio/x-1x2/", deadline=expired)
         self.assertIn("presupuesto", str(ctx.exception))
-        self.assertEqual(source.call_count, 1)
+        # Ni la primera fuente: el presupuesto ya estaba gastado al entrar.
+        self.assertEqual(source.call_count, 0)
 
     def test_an_expired_budget_does_not_start_any_attempt(self):
         import framextv_dl as dl

@@ -47,9 +47,6 @@ def base_url() -> str:
     return scrape_common.base_url(SITE)
 
 
-def _headers() -> dict:
-    return scrape_common.headers(SITE)
-
 
 def _get(url: str) -> str:
     """GET del HTML con reintentos; un mirror muerto se nombra en el error."""

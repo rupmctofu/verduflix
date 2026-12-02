@@ -284,7 +284,11 @@ def extract_source(nupload_url: str, audio: str, on_step=None,
                    deadline: float | None = None) -> tuple[str, int, str]:
     """Resuelve el m3u8 canónico de UNA fuente (token `sesz` de nupload)."""
     _emit(on_step, step="source", audio=audio, message=f"consultando fuente {audio}")
-    page = requests.get(nupload_url, headers=HEADERS, timeout=30)
+    remaining = None if deadline is None else deadline - time.monotonic()
+    if remaining is not None and remaining <= 0:
+        raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {nupload_url}")
+    timeout = 30 if remaining is None else max(1, min(30, int(remaining)))
+    page = requests.get(nupload_url, headers=HEADERS, timeout=timeout)
     if page.status_code != 200:
         raise RuntimeError(
             f"nupload {audio} devolvió {page.status_code}: {nupload_url}"
@@ -322,7 +326,11 @@ def extract(episode_url: str, on_step=None, deadline: float | None = None):
     """Prueba las fuentes del episodio en orden hasta que una entregue m3u8."""
     _emit(on_step, step="episode", message="consultando el episodio…")
     print(f"[1/4] episodio   -> {episode_url}")
-    r = requests.get(episode_url, headers=HEADERS, timeout=30)
+    remaining = None if deadline is None else deadline - time.monotonic()
+    if remaining is not None and remaining <= 0:
+        raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {episode_url}")
+    timeout = 30 if remaining is None else max(1, min(30, int(remaining)))
+    r = requests.get(episode_url, headers=HEADERS, timeout=timeout)
     html = r.text
     if r.status_code >= 500:
         raise RuntimeError(f"Seriesflix respondió HTTP {r.status_code} (sitio caído o temporal)")

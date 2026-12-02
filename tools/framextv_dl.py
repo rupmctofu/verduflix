@@ -207,18 +207,28 @@ def _provider_module(provider: str):
 _FRAMEXTV_MEMO: dict[str, list[Item]] = {}
 
 
+# Solo se memoriza dentro de una resolución: sin el contexto, `provider_search`
+# pregunta siempre a la API y nunca deja resultados colgados en el proceso.
+_MEMO_ACTIVE = False
+
+
 @contextlib.contextmanager
 def _framextv_memo():
     """Vida explícita del memo: solo existe mientras dura una resolución."""
+    global _MEMO_ACTIVE
     _FRAMEXTV_MEMO.clear()
+    _MEMO_ACTIVE = True
     try:
         yield
     finally:
+        _MEMO_ACTIVE = False
         _FRAMEXTV_MEMO.clear()
 
 
 def _framextv_search(term: str) -> list[Item]:
     """Una sola petición a frameXTV por término, dentro de una resolución."""
+    if not _MEMO_ACTIVE:
+        return search(term)
     if term not in _FRAMEXTV_MEMO:
         _FRAMEXTV_MEMO[term] = search(term)
     return list(_FRAMEXTV_MEMO[term])
@@ -245,7 +255,7 @@ def provider_stream(
 ) -> tuple[Source, list[Subtitle]]:
     module = _provider_module(provider)
     if module is None:
-        return stream_sources(item, season, episode)
+        return stream_sources(item, season, episode, deadline=deadline)
     return module.stream(item, season, episode, on_step=on_step, deadline=deadline)
 
 
@@ -1139,7 +1149,8 @@ def tv_season_numbers(show_id: str) -> list[int]:
 
 
 def stream_sources(
-    item: Item, season: int | None = None, episode: int | None = None
+    item: Item, season: int | None = None, episode: int | None = None,
+    deadline: float | None = None,
 ) -> tuple[Source, list[Subtitle]]:
     global _preferred_provider
     params = {"type": item.type, "id": item.id}
@@ -1153,8 +1164,13 @@ def stream_sources(
 
     errors: list[str] = []
     for provider in order:
+        remaining = None if deadline is None else deadline - time.monotonic()
+        if remaining is not None and remaining <= 0:
+            errors.append("presupuesto de resolución agotado")
+            break
+        timeout = STREAM_TIMEOUT if remaining is None else max(1, min(STREAM_TIMEOUT, int(remaining)))
         try:
-            data = _api_call("/api/stream", {**params, "provider": provider}, timeout=STREAM_TIMEOUT)
+            data = _api_call("/api/stream", {**params, "provider": provider}, timeout=timeout)
         except Exception as exc:
             errors.append(f"{provider}: {exc}")
             continue
@@ -1211,6 +1227,9 @@ def stream_with_fallback(
     deadline = scrape_deadline()  # uno para todas las fuentes, no uno por fuente
     errors: list[str] = []
     for name, candidate in attempts:
+        if deadline is not None and deadline - time.monotonic() <= 0:
+            errors.append("presupuesto de resolución agotado")
+            break
         try:
             source, subtitles = provider_stream(
                 candidate, season, episode, name, on_step=on_step, deadline=deadline

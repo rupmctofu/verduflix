@@ -30,12 +30,11 @@ suite, then remove the measurable costs found in the read-only audit
 | T7 | S2, S4 | inline | commit `86e2c50` — `extract_source` reports the HTTP status of a dead page |
 | T8 | S2 | inline | commit the audit follow-up list for Fase 2/3 in this doc |
 
-Slice boundary: **slice 1 = T1-T3 (413 authored lines)**, **slice 2 = T4-T7 (189
-more, 602 total)**. Each commit is one reviewable unit; if this ever becomes a PR
-it needs the chained-PR treatment (two slices), not one 600-line diff. Delivery
-stays local: no push, no PR without an explicit decision. Fase 2 (scrape_common,
-split `framextv_dl`) and Fase 3 (bot-era registry surface, 7 orphaned scripts) are
-not in this branch.
+Delivery is now three local branches merged into `main` on the fork
+`rupmctofu/verduflix`: `feat/optimize-perf` (slice 1) → `refactor/scrape-common`
+(slice 2, which is where `scrape_common` lives) → `fix/provider-order` (slice 3,
+resolution fixes). Each slice was reviewed and approved natively before it was
+pushed. Fase 3 (bot-era registry surface, 7 orphaned scripts) is still not done.
 
 ## Fase 2 — refactor estructural (rama `refactor/scrape-common`)
 

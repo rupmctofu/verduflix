@@ -492,22 +492,15 @@ class SessionTest(unittest.TestCase):
 
 
 class ApiProviderTest(unittest.TestCase):
-    """El API retiró proveedores y lo dice con un 404 que hay que propagar."""
+    """El API retiró proveedores; la lista solo debe evitar los muertos."""
 
-    # Roster vivo según /api/providers (verificado el 2026-12-01).
-    # `executioner` pasó de "down" a "available" entre dos consultas del mismo
-    # día: el roster es dinámico, esto solo impide reañadir nombres retirados.
-    LIVE_AVAILABLE = {
-        "royal_champion", "bowler", "balloon", "giant", "dragon_rider",
-        "super_barbarian", "musketeer", "monk", "headhunter", "vidnest",
-        "vidly", "bigdaddy", "little_prince", "executioner", "healer",
-        "velarium", "skeleton_king",
-    }
+    # Nombres que el API ya no conoce (404 unknown_provider, 2026-12-01). El
+    # roster es dinámico: un proveedor nuevo válido no debe hacer fallar esto.
+    RETIRED = {"valkyrie", "cinejoy", "auto"}
 
-    def test_provider_order_only_lists_live_providers(self):
+    def test_provider_order_lists_no_retired_provider(self):
         self.assertTrue(dl.PROVIDER_ORDER)
-        retired = set(dl.PROVIDER_ORDER) - self.LIVE_AVAILABLE
-        self.assertEqual(retired, set(), f"proveedores retirados: {sorted(retired)}")
+        self.assertEqual(set(dl.PROVIDER_ORDER) & self.RETIRED, set())
 
     def test_provider_order_drops_the_dead_auto_fallback(self):
         self.assertNotIn("auto", dl.PROVIDER_ORDER)
