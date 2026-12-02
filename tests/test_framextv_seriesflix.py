@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import framextv_dl as dl  # noqa: E402
 import framextv_seriesflix as sfx  # noqa: E402
+import scrape_common as sc  # noqa: E402
 
 SEARCH_HTML = """
 <ul class="MovieList Rows">
@@ -155,7 +156,7 @@ class StreamTest(unittest.TestCase):
         self.item = dl.Item("breaking-bad-zpya", "Breaking Bad", "tv")
 
     def test_returns_source_without_subtitles(self):
-        with mock.patch.object(sfx.extract_episode, "extract",
+        with mock.patch.object(sc, "extract",
                                return_value=("https://cdn/x.m3u8", 42, "castellano")):
             source, subs = sfx.stream(self.item, 1, 1)
         self.assertEqual(source.url, "https://cdn/x.m3u8")
@@ -164,7 +165,7 @@ class StreamTest(unittest.TestCase):
 
     def test_source_carries_cdn_headers(self):
         # El CDN responde la página DMCA si falta el Referer de nupload.
-        with mock.patch.object(sfx.extract_episode, "extract",
+        with mock.patch.object(sc, "extract",
                                return_value=("https://cdn/x.m3u8", 42, "castellano")):
             source, _ = sfx.stream(self.item, 1, 1)
         self.assertEqual(source.headers.get("Referer"), "https://nupload.top/")
@@ -173,15 +174,15 @@ class StreamTest(unittest.TestCase):
     def test_retries_transient_failure(self):
         calls = [RuntimeError("File deleted by DMCA request"),
                  ("https://cdn/y.m3u8", 7, "latino")]
-        with mock.patch.object(sfx.extract_episode, "extract", side_effect=calls), \
-             mock.patch.object(sfx.time, "sleep"):
+        with mock.patch.object(sc, "extract", side_effect=calls), \
+             mock.patch.object(sc.time, "sleep"):
             source, _ = sfx.stream(self.item, 1, 1)
         self.assertEqual(source.url, "https://cdn/y.m3u8")
 
     def test_raises_framex_error_after_attempts(self):
-        with mock.patch.object(sfx.extract_episode, "extract",
+        with mock.patch.object(sc, "extract",
                                side_effect=RuntimeError("sin data-url")), \
-             mock.patch.object(sfx.time, "sleep"):
+             mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError):
                 sfx.stream(self.item, 1, 1)
 
@@ -308,7 +309,7 @@ class StreamStepPassthroughTest(unittest.TestCase):
 
         seen = []
         with mock.patch.object(
-            sf.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ) as extract:
             item = dl.Item("rick-y-morty-zeek", "Rick y Morty", "tv")
             source, subtitles = sf.stream(item, 1, 1, on_step=seen.append)
@@ -322,9 +323,9 @@ class DeadSourceTest(unittest.TestCase):
     """Un mirror muerto falla fuerte: nombra URL, host y el override (T5)."""
 
     def test_unresolvable_host_names_url_host_and_override(self):
-        with mock.patch.object(sfx.requests, "get",
+        with mock.patch.object(sc, "http_get",
                                side_effect=requests.exceptions.ConnectionError("dns")), \
-             mock.patch.object(sfx.time, "sleep"):
+             mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 sfx.search("the matrix")
         message = str(ctx.exception)
@@ -338,8 +339,8 @@ class DeadSourceTest(unittest.TestCase):
             response.raise_for_status.side_effect = requests.exceptions.HTTPError("503")
             return response
 
-        with mock.patch.object(sfx.requests, "get", side_effect=boom), \
-             mock.patch.object(sfx.time, "sleep"):
+        with mock.patch.object(sc, "http_get", side_effect=boom), \
+             mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 sfx.seasons("dark-abc")
         message = str(ctx.exception)
@@ -349,9 +350,9 @@ class DeadSourceTest(unittest.TestCase):
 
     def test_override_points_to_another_mirror(self):
         with mock.patch.dict("os.environ", {"VERDUFLIX_SERIESFLIX_BASE": "https://mirror.tld"}):
-            with mock.patch.object(sfx.requests, "get",
+            with mock.patch.object(sc, "http_get",
                                    side_effect=requests.exceptions.ConnectionError("dns")), \
-                 mock.patch.object(sfx.time, "sleep"):
+                 mock.patch.object(sc.time, "sleep"):
                 with self.assertRaises(dl.FrameXError) as ctx:
                     sfx.search("dark")
         message = str(ctx.exception)

@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import framextv_dl as dl  # noqa: E402
 import framextv_pelisflix as pfx  # noqa: E402
+import scrape_common as sc  # noqa: E402
 
 # El gate de idioma (S9) lee las etiquetas de la ficha antes de descargar: estos
 # tests no tocan la red, así que se simula una pista castellano.
@@ -200,7 +201,7 @@ class StreamTest(unittest.TestCase):
 
     def test_returns_source_without_subtitles(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 2420, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 2420, "castellano")
         ):
             source, subs = pfx.stream(self.item)
         self.assertEqual(source.url, "https://cdn/x.m3u8")
@@ -209,7 +210,7 @@ class StreamTest(unittest.TestCase):
 
     def test_extracts_movie_page_url(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ) as extract:
             pfx.stream(self.item)
         self.assertEqual(
@@ -220,7 +221,7 @@ class StreamTest(unittest.TestCase):
     def test_source_carries_cdn_headers(self):
         # El CDN responde la página DMCA si falta el Referer de nupload.
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ):
             source, _ = pfx.stream(self.item)
         self.assertEqual(source.headers.get("Referer"), "https://nupload.top/")
@@ -229,7 +230,7 @@ class StreamTest(unittest.TestCase):
     def test_forwards_on_step(self):
         seen = []
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ) as extract:
             pfx.stream(self.item, on_step=seen.append)
         self.assertIn("on_step", extract.call_args.kwargs)
@@ -237,15 +238,15 @@ class StreamTest(unittest.TestCase):
 
     def test_retries_transient_failure(self):
         calls = [RuntimeError("File deleted by DMCA request"), ("https://cdn/y.m3u8", 7, "latino")]
-        with mock.patch.object(pfx.extract_episode, "extract", side_effect=calls), \
-             mock.patch.object(pfx.time, "sleep"):
+        with mock.patch.object(sc, "extract", side_effect=calls), \
+             mock.patch.object(sc.time, "sleep"):
             source, _ = pfx.stream(self.item)
         self.assertEqual(source.url, "https://cdn/y.m3u8")
 
     def test_raises_framex_error_after_attempts(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", side_effect=RuntimeError("sin data-url")
-        ), mock.patch.object(pfx.time, "sleep"):
+            sc, "extract", side_effect=RuntimeError("sin data-url")
+        ), mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 pfx.stream(self.item)
         self.assertIn("spider-man-un-nuevo-dia", str(ctx.exception))
@@ -336,7 +337,7 @@ class SeriesStreamTest(unittest.TestCase):
 
     def test_series_item_extracts_episode_url(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 893, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 893, "castellano")
         ) as extract:
             source, subs = pfx.stream(self.item, 1, 1)
         self.assertEqual(
@@ -349,7 +350,7 @@ class SeriesStreamTest(unittest.TestCase):
 
     def test_series_source_carries_cdn_headers(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ):
             source, _ = pfx.stream(self.item, 1, 1)
         self.assertEqual(source.headers.get("Referer"), "https://nupload.top/")
@@ -357,21 +358,21 @@ class SeriesStreamTest(unittest.TestCase):
     def test_series_forwards_on_step(self):
         seen = []
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ) as extract:
             pfx.stream(self.item, 1, 1, on_step=seen.append)
         self.assertEqual(extract.call_args.kwargs["on_step"], seen.append)
 
     def test_series_requires_season_and_episode(self):
-        with mock.patch.object(pfx.extract_episode, "extract") as extract:
+        with mock.patch.object(sc, "extract") as extract:
             with self.assertRaises(dl.FrameXError):
                 pfx.stream(self.item)
         extract.assert_not_called()
 
     def test_series_raises_framex_error_after_attempts(self):
         with mock.patch.object(
-            pfx.extract_episode, "extract", side_effect=RuntimeError("sin data-url")
-        ), mock.patch.object(pfx.time, "sleep"):
+            sc, "extract", side_effect=RuntimeError("sin data-url")
+        ), mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 pfx.stream(self.item, 1, 1)
         self.assertIn("1x1", str(ctx.exception))
@@ -383,7 +384,7 @@ class MovieRegressionTest(unittest.TestCase):
     def test_movie_stream_ignores_season_and_episode(self):
         item = dl.Item("spider-man-un-nuevo-dia", "Spider-Man", "movie")
         with mock.patch.object(
-            pfx.extract_episode, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
+            sc, "extract", return_value=("https://cdn/x.m3u8", 10, "castellano")
         ) as extract:
             pfx.stream(item, 2, 5)
         self.assertEqual(
@@ -555,9 +556,9 @@ class DeadSourceTest(unittest.TestCase):
     """Un mirror muerto falla fuerte: nombra URL, host y el override (T5)."""
 
     def test_unresolvable_host_names_url_host_and_override(self):
-        with mock.patch.object(pfx.requests, "get",
+        with mock.patch.object(sc, "http_get",
                                side_effect=requests.exceptions.ConnectionError("dns")), \
-             mock.patch.object(pfx.time, "sleep"):
+             mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 pfx.search("the matrix")
         message = str(ctx.exception)
@@ -571,8 +572,8 @@ class DeadSourceTest(unittest.TestCase):
             response.raise_for_status.side_effect = requests.exceptions.HTTPError("503")
             return response
 
-        with mock.patch.object(pfx.requests, "get", side_effect=boom), \
-             mock.patch.object(pfx.time, "sleep"):
+        with mock.patch.object(sc, "http_get", side_effect=boom), \
+             mock.patch.object(sc.time, "sleep"):
             with self.assertRaises(dl.FrameXError) as ctx:
                 pfx.seasons("dark-abc")
         message = str(ctx.exception)
@@ -582,9 +583,9 @@ class DeadSourceTest(unittest.TestCase):
 
     def test_override_points_to_another_mirror(self):
         with mock.patch.dict("os.environ", {"VERDUFLIX_PELISFLIX_BASE": "https://mirror.tld"}):
-            with mock.patch.object(pfx.requests, "get",
+            with mock.patch.object(sc, "http_get",
                                    side_effect=requests.exceptions.ConnectionError("dns")), \
-                 mock.patch.object(pfx.time, "sleep"):
+                 mock.patch.object(sc.time, "sleep"):
                 with self.assertRaises(dl.FrameXError) as ctx:
                     pfx.search("dark")
         message = str(ctx.exception)

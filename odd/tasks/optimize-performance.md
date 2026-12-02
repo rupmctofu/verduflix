@@ -37,24 +37,20 @@ stays local: no push, no PR without an explicit decision. Fase 2 (scrape_common,
 split `framextv_dl`) and Fase 3 (bot-era registry surface, 7 orphaned scripts) are
 not in this branch.
 
-## Fase 2/3 — follow-up (not in this branch)
+## Fase 2 — refactor estructural (rama `refactor/scrape-common`)
 
-Left out on purpose; each one needs its own task and, for the first two, its own
-review slice.
+| ID | Spec | Route | Evidence |
+| --- | --- | --- | --- |
+| T9 | S2 | worker | pending — download-engine test suite (`download_segments` batching/cancel, disk guard, native subtitles, `import_media`) |
+| T10 | S2 | inline | `scrape_common.py` — one shared scraper module; adapters are thin wrappers |
+| T11 | S2 | worker | pending — split `framextv_dl.py` along its existing seams (needs T9 first) |
+| T12 | S2 | worker | pending — one retry budget instead of adapter 3 × extractor 6 |
 
-1. `scrape_common.py`: `framextv_seriesflix.py:57-120` and
-   `framextv_pelisflix.py:60-123` are ~150 lines of identical `_get`/`_host`/
-   `_clean_title`/`_year_of`/`parse_*`/retry code.
-2. Split `framextv_dl.py` (2.4k lines) along seams that already exist:
-   resolve/rank, paths+permissions, stream/segments, audio gate, presentation.
-   Do it after a download-engine test suite exists (`download_segments`, disk
-   guard, remux failure, native subtitles, `import_media`).
-3. Retry budget: adapter retries (3) multiply with extractor retries (6) — up to
-   18 page GETs per embed with sleeps summing to minutes. The blocking-audio path
-   also probes up to 10 candidates serially.
-4. `framextv_registry.py:76-88` still carries bot-era surface (`pending_deletions`,
+## Fase 3 — follow-up (not started)
+
+1. `framextv_registry.py:76-88` still carries bot-era surface (`pending_deletions`,
    `pending_selections`, `settings`) in a repo whose `AGENTS.md` says there is no bot.
-5. Seven maintenance scripts are a second, untested product with a stale host
+2. Seven maintenance scripts are a second, untested product with a stale host
    (`seriesflixhd.win` vs `.boats` in the adapters) and their own SQLite file.
    Decide: subcommands over a shared module, or delete.
 6. Precedence is wired twice: `resolve(flag=…)` exists in `vf_config.py` but only
@@ -111,3 +107,13 @@ review slice.
   `config status` reports `configured: false` with `XDG_CONFIG_HOME` pointing into
   the install prefix — the harness path redirect documented in the repo's AGENTS.md,
   not a code change.
+- **L14** — Fase 2 started on `refactor/scrape-common`. T10: the ~150 duplicated
+  lines of both adapters now live in `tools/scrape_common.py` as a `Site`-driven
+  module; `framextv_seriesflix.py` went 276→111 lines and `framextv_pelisflix.py`
+  304→134. The adapters keep every public name (`search`, `seasons`, `episodes`,
+  `stream`, `audios`, `_get`, `parse_*`, `*_url`, `base_url`) as a thin wrapper, and
+  pass their own `_get` into the shared module as `fetch=` so the existing test
+  seam keeps working. Test patches for the moved internals now target
+  `scrape_common` (`http_get`, `time.sleep`, `extract`); the adapters no longer
+  import `requests`, `time` or `extract_episode`. GREEN: `Ran 437 tests`, `OK`,
+  still offline (13 s).
