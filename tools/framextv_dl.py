@@ -595,6 +595,15 @@ class Result:
     skipped: list[Path] = field(default_factory=list)
     # Decisión de idioma aplicada (S9): qué pista se usó y con qué autorización.
     audio: dict | None = None
+    # Duración ya medida durante la descarga: `ffprobe` es caro en este CPU y no
+    # se repite lo que ya se sabe.
+    durations: dict[Path, float] = field(default_factory=dict)
+
+    def duration_of(self, path: Path) -> float:
+        """Duración del archivo; sondea una sola vez y recuerda el resultado."""
+        if path not in self.durations:
+            self.durations[path] = verify(path)[0]
+        return self.durations[path]
 
 
 # --------------------------------------------------------------------- binarios
@@ -1593,7 +1602,7 @@ def _download_one(
     provider: str = "framextv",
     audio: str | None = None,
     consent: bool = False,
-) -> Path:
+) -> tuple[Path, float]:
     if target.exists() and not force:
         duration, err = verify(target)
         if duration > 0:
@@ -1667,7 +1676,6 @@ def _download_one(
     if duration <= 0:
         target.unlink(missing_ok=True)
         raise FrameXError(f"archivo inválido tras remux: {err}")
-
     if subs_lang:
         wanted = normalize_lang(subs_lang)
         # 1) pista nativa del manifiesto: misma fuente, sin desfase
@@ -1682,7 +1690,7 @@ def _download_one(
             sub = pick_subtitle(subtitles, subs_lang)
             if sub:
                 download_subtitle(sub.url, target.with_name(f"{target.stem}.{normalize_lang(sub.lang)}"))
-    return target
+    return target, duration
 
 
 class _AlreadyHave(Exception):
@@ -1825,6 +1833,7 @@ def download_item(
     outputs: list[Path] = []
     failures: list[str] = []
     skipped: list[Path] = []
+    durations: dict[Path, float] = {}
     last_flush = {"t": 0.0}
 
     def mark(target: Path, status: str, **fields) -> None:
@@ -1852,14 +1861,14 @@ def download_item(
                         pass
 
         try:
-            path = _download_one(
+            path, duration = _download_one(
                 item, target, s, e, ename, subs_lang, limit, workers, tracked, cancel, force, root,
                 provider,
                 audio=(decision or {}).get("requested_audio"),
                 consent=bool((decision or {}).get("consent")),
             )
             outputs.append(path)
-            duration, _ = verify(path)
+            durations[path] = duration
             mark(target, "ready", bytes=path.stat().st_size, duration=duration)
             return True
         except AudioDecisionRequired:
@@ -1906,7 +1915,8 @@ def download_item(
             conn.close()
 
     ok = not failures and bool(outputs or skipped)
-    return Result(ok, detail, kind, outputs, failures, skipped, audio=decision)
+    return Result(ok, detail, kind, outputs, failures, skipped, audio=decision,
+                  durations=durations)
 
 
 def _resolve_query(
@@ -2141,7 +2151,7 @@ def json_payload(
     if result is not None:
         outputs = []
         for path in result.outputs:
-            duration, _err = verify(path)
+            duration = result.duration_of(path)
             outputs.append({
                 "path": str(path),
                 "bytes": path.stat().st_size if path.exists() else 0,
@@ -2373,7 +2383,7 @@ def main() -> int:
     if result.audio and not announced["audio"]:  # p. ej. quedó en 'ya existía'
         print(f"  audio: {format_audio(result.audio)}")
     for path in result.outputs:
-        duration, _ = verify(path)
+        duration = result.duration_of(path)
         size = path.stat().st_size / 1024 / 1024
         print(f"OK  {path}  ({size:.1f} MB, {_fmt_duration(duration)})")
     for path in result.skipped:

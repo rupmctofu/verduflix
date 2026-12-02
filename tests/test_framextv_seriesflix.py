@@ -271,11 +271,12 @@ class DispatchTest(unittest.TestCase):
                  mock.patch.object(dl, "verify", return_value=(10.0, None)), \
                  mock.patch.object(dl, "fetch_subtitle_tracks") as tracks, \
                  mock.patch.object(dl, "download_subtitle") as subs:
-                out = dl._download_one(
+                out, duration = dl._download_one(
                     item, target, 1, 1, "Piloto", "es", None, 2, None, None,
                     root=root, provider="seriesflix",
                 )
         self.assertEqual(out, target)
+        self.assertEqual(duration, 10.0)
         tracks.assert_not_called()
         subs.assert_not_called()
 

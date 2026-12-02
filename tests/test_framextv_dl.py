@@ -370,5 +370,22 @@ class ExistingSeriesDirTest(unittest.TestCase):
         self.assertIsNone(dl.existing_series_dir(self.conn, self.show))
 
 
+class ResultDurationTest(unittest.TestCase):
+    def test_unknown_duration_is_probed_once_and_reused(self):
+        path = Path("/x/Movie (1999).mp4")
+        result = dl.Result(True, "t", "d", outputs=[path])
+        with mock.patch.object(dl, "verify", return_value=(42.0, None)) as verify:
+            self.assertEqual(result.duration_of(path), 42.0)
+            self.assertEqual(result.duration_of(path), 42.0)
+        verify.assert_called_once_with(path)
+
+    def test_known_duration_skips_ffprobe(self):
+        path = Path("/x/Movie (1999).mp4")
+        result = dl.Result(True, "t", "d", outputs=[path], durations={path: 7.0})
+        with mock.patch.object(dl, "verify") as verify:
+            self.assertEqual(result.duration_of(path), 7.0)
+        verify.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
