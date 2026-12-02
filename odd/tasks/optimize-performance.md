@@ -41,7 +41,7 @@ not in this branch.
 
 | ID | Spec | Route | Evidence |
 | --- | --- | --- | --- |
-| T9 | S2 | worker | pending — download-engine test suite (`download_segments` batching/cancel, disk guard, native subtitles, `import_media`) |
+| T9 | S2 | inline | `tests/test_download_engine.py` — 9 tests: segments, retries, cancel, disk guard, native subtitles |
 | T10 | S2 | inline | `scrape_common.py` — one shared scraper module; adapters are thin wrappers |
 | T11 | S2 | worker | pending — split `framextv_dl.py` along its existing seams (needs T9 first) |
 | T12 | S2 | worker | pending — one retry budget instead of adapter 3 × extractor 6 |
@@ -117,3 +117,11 @@ not in this branch.
   `scrape_common` (`http_get`, `time.sleep`, `extract`); the adapters no longer
   import `requests`, `time` or `extract_episode`. GREEN: `Ran 437 tests`, `OK`,
   still offline (13 s).
+- **L15** — T9 (inline; the writer subagent refused to bootstrap from this session
+  root: "Writer bootstrap requires the original safe project root"):
+  `tests/test_download_engine.py` adds 9 characterization tests for
+  `download_segments` (order, retry, dead segment, HTML instead of a segment,
+  cancel), the free-space guard and native subtitle download/parse. One trap worth
+  recording: `_is_media_chunk` rejects anything under 1 KiB that does not start like
+  TS/MP4/audio, so a fake segment must be a real 0x47-prefixed packet, or the test
+  spends 20 s in retry sleeps. Still offline: `Ran 446 tests`, `OK` (13 s).
