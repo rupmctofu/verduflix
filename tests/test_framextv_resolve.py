@@ -1051,3 +1051,39 @@ class SeasonQueryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class AudioFallbackTest(unittest.TestCase):
+    """Una fuente con doblaje no debe impedir que otra entregue la pista pedida."""
+
+    ITEM = dl.Item("67136", "This Is Us", "tv", "2016")
+
+    def test_a_dub_source_does_not_win_over_a_vo_source(self):
+        dub = dl.Source("https://cdn/dub.m3u8", server="castellano")
+        vo = dl.Source("https://cdn/vo.m3u8", server="vo")
+        by_provider = {"pelisflix": dub, "framextv": vo}
+
+        def fake_stream(item, season, episode, provider="framextv", on_step=None,
+                        deadline=None):
+            return by_provider[provider], []
+
+        item = dl.Item("67136", "This Is Us", "tv", "2016",
+                       sources=("pelisflix", "framextv"),
+                       source_ids=(("pelisflix", "this-is-us-x"), ("framextv", "67136")))
+        with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
+            source, subs, used = dl.stream_with_fallback(
+                item, 3, 3, audio="vo", consent=False
+            )
+        self.assertEqual((source.url, used, subs), ("https://cdn/vo.m3u8", "framextv", []))
+
+    def test_when_no_source_has_the_track_the_first_is_returned_to_explain(self):
+        dub = dl.Source("https://cdn/dub.m3u8", server="castellano")
+
+        def fake_stream(item, season, episode, provider="framextv", on_step=None,
+                        deadline=None):
+            return dub, []
+
+        item = dl.Item("67136", "This Is Us", "tv", "2016", sources=("pelisflix",))
+        with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
+            source, _subs, used = dl.stream_with_fallback(item, 3, 3, audio="vo")
+        self.assertEqual((source.url, used), ("https://cdn/dub.m3u8", "pelisflix"))

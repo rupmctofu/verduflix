@@ -1228,6 +1228,8 @@ def stream_with_fallback(
     episode: int | None,
     provider: str = "auto",
     on_step: callable | None = None,
+    audio: str | None = None,
+    consent: bool = False,
 ) -> tuple[Source, list[Subtitle], str]:
     """Pide el stream probando las fuentes del item en orden hasta que una sirva.
 
@@ -1239,6 +1241,9 @@ def stream_with_fallback(
     attempts = _stream_attempts(item, provider)
     deadline = scrape_deadline()  # uno para todas las fuentes, no uno por fuente
     errors: list[str] = []
+    # Una fuente puede resolver un doblaje cuando se pidió la versión original:
+    # se recuerda la primera que resolvió pero no servía, y se sigue probando.
+    mismatched: tuple[Source, list[Subtitle], str] | None = None
     for name, candidate in attempts:
         if deadline is not None and deadline - time.monotonic() <= 0:
             errors.append("presupuesto de resolución agotado")
@@ -1247,6 +1252,21 @@ def stream_with_fallback(
             source, subtitles = provider_stream(
                 candidate, season, episode, name, on_step=on_step, deadline=deadline
             )
+            reason = (
+                apol.resolved_reason(audio, name, source.server, consent) if audio else None
+            )
+            if reason:
+                errors.append(f"{name}: {reason}")
+                if mismatched is None:
+                    mismatched = (source, subtitles, name)
+                if on_step:
+                    on_step({
+                        "step": "source_failed",
+                        "provider": name,
+                        "error": reason,
+                        "message": f"{name} no tiene la pista pedida, probando otra fuente",
+                    })
+                continue
             return source, subtitles, name
         except FrameXError as exc:
             errors.append(f"{name}: {exc}")
@@ -1257,6 +1277,11 @@ def stream_with_fallback(
                     "error": str(exc),
                     "message": f"{name} no sirvió, probando otra fuente",
                 })
+
+    if mismatched is not None:
+        # Ninguna fuente tiene la pista pedida: se devuelve la que resolvió para
+        # que el llamador explique la decisión de idioma con sus audios reales.
+        return mismatched
 
     detail = "; ".join(errors[-3:]) or "sin fuentes configuradas"
     raise FrameXError(f"ninguna fuente resolvió {display_title(item)}: {detail}")
@@ -1745,7 +1770,7 @@ def _download_one(
 
     # Se prueban las fuentes del item en orden hasta que una resuelva el stream.
     source, subtitles, used = stream_with_fallback(
-        item, season, episode, provider, on_step=_step
+        item, season, episode, provider, on_step=_step, audio=audio, consent=consent
     )
 
     # `extract_episode.extract` prueba las etiquetas de la página en orden: si el
