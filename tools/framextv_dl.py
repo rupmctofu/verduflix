@@ -684,42 +684,8 @@ def ffprobe_bin() -> str:
 # ------------------------------------------------------------------------- API
 
 
-def _api_rejection(exc: Exception) -> str | None:
-    """Mensaje del API cuando rechaza la petición por semántica.
-
-    Un 404 con `{"error": "Unknown provider ..."}` es una respuesta clara, no una
-    caída: reportarla como "API no disponible" manda a buscar el problema donde no
-    está. Sin cuerpo JSON utilizable devuelve `None` y el failover sigue.
-    """
-    response = getattr(exc, "response", None)
-    if response is None:
-        return None
-    # Solo un 4xx es un rechazo semántico. Un 5xx con cuerpo JSON es una caída
-    # del espejo (u origen), y decir "el API rechazó" ahí manda a mirar donde no
-    # está el problema.
-    status = getattr(response, "status_code", 0) or 0
-    # 408 (timeout del servidor) y 429 (rate limit) son transitorios aunque sean
-    # 4xx: conservan el mensaje de caída para que el llamador pueda reintentar.
-    if not 400 <= status < 500 or status in (408, 429):
-        return None
-    try:
-        data = response.json()
-    except Exception:
-        return None
-    if not isinstance(data, dict):
-        return None
-    message = str(data.get("error") or "")
-    code = str(data.get("code") or "")
-    if not message and not code:
-        return None
-    if message and code:
-        return f"{message} ({code})"
-    return message or code
-
-
 def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> dict:
     last: Exception | None = None
-    rejection: str | None = None
     for base in API_BASES:
         try:
             r = _http_get(
@@ -728,12 +694,7 @@ def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> 
             r.raise_for_status()
             return r.json()
         except Exception as exc:  # failover entre espejos de la API
-            # Un espejo puede rechazar por semántica mientras otro sirve la misma
-            # petición: se recuerda el motivo, pero el failover no se corta aquí.
-            rejection = rejection or _api_rejection(exc)
             last = exc
-    if rejection:
-        raise FrameXError(f"API rechazó {path}: {rejection}")
     raise FrameXError(f"API no disponible: {last}")
 
 
