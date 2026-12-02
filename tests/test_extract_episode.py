@@ -214,7 +214,7 @@ class ResolveBudgetTest(unittest.TestCase):
         html = "<html>" + "x" * 3000 + '<a data-url="x">'
         resp = mock.Mock(text=html, status_code=200)
         expired = time.monotonic() - 1
-        with mock.patch.object(ex.requests, "get", return_value=resp), \
+        with mock.patch.object(ex.requests, "get", return_value=resp) as get, \
              mock.patch.object(ex, "pick_nupload_urls", return_value=[
                  ("https://nupload.my/watch/C1", "castellano"),
                  ("https://nupload.my/watch/V1", "vose"),
@@ -275,6 +275,14 @@ class ResolveBudgetTest(unittest.TestCase):
             with self.assertRaises(dl.FrameXError):
                 sc.resolve_stream(site, "https://demo.tld/episodio/x-1x1/", deadline=220.0)
         self.assertEqual(extract.call_count, 1)
+
+    def test_a_request_near_the_deadline_shrinks_its_timeout(self):
+        """Con poco presupuesto, el timeout se recorta al tiempo que queda."""
+        resp = mock.Mock(status_code=200, content=b"x" * 2048)
+        deadline = time.monotonic() + 2
+        with mock.patch.object(ex.requests, "get", return_value=resp) as get:
+            ex.http("https://cdn/x", timeout=30, deadline=deadline)
+        self.assertLessEqual(get.call_args.kwargs["timeout"], 2)
 
     def test_an_expired_budget_does_not_hide_a_working_source(self):
         """El presupuesto no rompe la resolución normal: sin deadline, resuelve."""

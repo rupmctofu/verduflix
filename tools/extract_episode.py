@@ -56,8 +56,13 @@ def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool
     for attempt in range(1, MAX_ATTEMPTS + 1):
         if _budget_exhausted(deadline):
             raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {url}: {last}")
+        # El timeout también se recorta: una petición que arranca con poco
+        # presupuesto no puede comerse los 20/30 s completos y pasarse del límite.
+        attempt_timeout = timeout
+        if deadline is not None:
+            attempt_timeout = max(1, min(timeout, int(deadline - time.monotonic())))
         try:
-            r = requests.get(url, headers=HEADERS, timeout=timeout,
+            r = requests.get(url, headers=HEADERS, timeout=attempt_timeout,
                              allow_redirects=allow_redirects, stream=stream)
             if r.status_code == 404:
                 # Transitorio por conmutación de réplica: reintentar antes de rendirse.
