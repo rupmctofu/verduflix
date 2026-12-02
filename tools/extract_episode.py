@@ -32,6 +32,15 @@ MAX_ATTEMPTS = 6
 RETRY_DELAY = 0.6
 
 
+def _budget_exhausted(deadline: float | None) -> bool:
+    """¿Se agotó el presupuesto de tiempo de toda la resolución?
+
+    Un mismo embed se pedía hasta 3 (adaptador) x 6 (aquí) veces; con un único
+    `deadline` compartido el peor caso queda acotado en tiempo, no en productos.
+    """
+    return deadline is not None and time.monotonic() >= deadline
+
+
 def looks_like_occlusion(data: bytes) -> bool:
     """Oclusión anti-hotlinking: HTML corto 'File deleted by DMCA request'."""
     if len(data) > 2000:
@@ -40,10 +49,13 @@ def looks_like_occlusion(data: bytes) -> bool:
     return b"file deleted" in low or b"dmca" in low or b"<html" in low
 
 
-def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool = False):
+def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool = False,
+         deadline: float | None = None):
     """GET con la receta completa de headers y reintentos (oclusión + transitorio)."""
     last = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        if _budget_exhausted(deadline):
+            raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {url}: {last}")
         try:
             r = requests.get(url, headers=HEADERS, timeout=timeout,
                              allow_redirects=allow_redirects, stream=stream)
@@ -221,13 +233,13 @@ def decode_cdn_root(nupload_html: str) -> str:
     return base.rstrip("/"), sesz
 
 
-def verify_playlist(m3u8_url: str, _depth: int = 0) -> int:
+def verify_playlist(m3u8_url: str, _depth: int = 0, deadline: float | None = None) -> int:
     """Descarga la playlist y devuelve el nº de segmentos; resuelve masters.
 
     Algunos CDN entregan un master playlist (#EXT-X-STREAM-INF) con variantes de
     calidad: se elige la de mayor BANDWIDTH y se verifica esa media playlist.
     """
-    data = http(m3u8_url).content
+    data = http(m3u8_url, deadline=deadline).content
     if looks_like_occlusion(data):
         raise RuntimeError("playlist con oclusión DMCA tras reintentos")
     text = data.decode("utf-8", errors="ignore")
@@ -251,7 +263,7 @@ def verify_playlist(m3u8_url: str, _depth: int = 0) -> int:
                 best = cand
         if not best:
             raise RuntimeError("master playlist sin variantes")
-        return verify_playlist(best[1], _depth + 1)
+        return verify_playlist(best[1], _depth + 1, deadline=deadline)
 
     nseg = len(re.findall(r"\.ts", text))
     if nseg == 0:
@@ -268,7 +280,8 @@ def _emit(on_step, **data) -> None:
             pass
 
 
-def extract_source(nupload_url: str, audio: str, on_step=None) -> tuple[str, int, str]:
+def extract_source(nupload_url: str, audio: str, on_step=None,
+                   deadline: float | None = None) -> tuple[str, int, str]:
     """Resuelve el m3u8 canónico de UNA fuente (token `sesz` de nupload)."""
     _emit(on_step, step="source", audio=audio, message=f"consultando fuente {audio}")
     page = requests.get(nupload_url, headers=HEADERS, timeout=30)
@@ -282,7 +295,8 @@ def extract_source(nupload_url: str, audio: str, on_step=None) -> tuple[str, int
         _emit(on_step, step="sesz", audio=audio, message="resolviendo CDN (sesz)")
         cdn_root, sesz = decode_cdn_root(nupload_html)
         print(f"[3/4] CDN root   -> {cdn_root}  (sesz={sesz[:8]}…)")
-        r = http(cdn_root + "/?s=" + sesz, allow_redirects=False, timeout=20)
+        r = http(cdn_root + "/?s=" + sesz, allow_redirects=False, timeout=20,
+                 deadline=deadline)
         if r.status_code not in (301, 302):
             raise RuntimeError(f"sesz->m3u8 devolvió {r.status_code}, no 301")
         loc = r.headers.get("Location", "")
@@ -299,12 +313,12 @@ def extract_source(nupload_url: str, audio: str, on_step=None) -> tuple[str, int
             "Chromium headless)"
         )
 
-    nseg = verify_playlist(loc)
+    nseg = verify_playlist(loc, deadline=deadline)
     _emit(on_step, step="verified", audio=audio, segments=nseg, message=f"playlist verificada ({nseg} segmentos)")
     return loc, nseg, audio
 
 
-def extract(episode_url: str, on_step=None):
+def extract(episode_url: str, on_step=None, deadline: float | None = None):
     """Prueba las fuentes del episodio en orden hasta que una entregue m3u8."""
     _emit(on_step, step="episode", message="consultando el episodio…")
     print(f"[1/4] episodio   -> {episode_url}")
@@ -321,11 +335,20 @@ def extract(episode_url: str, on_step=None):
 
     errors: list[str] = []
     for index, (nupload_url, audio) in enumerate(candidates, start=1):
+        # Siempre se prueba al menos una fuente; el presupuesto corta la cadena
+        # de reintentos, nunca la primera oportunidad.
+        if index > 1 and _budget_exhausted(deadline):
+            raise RuntimeError(
+                f"presupuesto de resolución agotado tras {index - 1} fuente(s): "
+                + " | ".join(errors[-3:])
+            )
         print(f"[2/4] nupload    -> {nupload_url}  (audio {audio})")
         _emit(on_step, step="trying", audio=audio, index=index,
               total=len(candidates), message=f"probando fuente {audio} ({index}/{len(candidates)})")
         try:
-            loc, nseg, audio = extract_source(nupload_url, audio, on_step=on_step)
+            loc, nseg, audio = extract_source(
+                nupload_url, audio, on_step=on_step, deadline=deadline
+            )
         except Exception as exc:
             errors.append(f"{audio}: {exc}")
             print(f"      fuente {audio} falló: {exc}")

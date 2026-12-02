@@ -33,6 +33,10 @@ UA = (
 TIMEOUT = 30
 ATTEMPTS = 3
 RETRY_DELAY = 1.5
+# Presupuesto de tiempo para resolver UNA ficha, reintentos incluidos. Sin él,
+# los 3 intentos de aquí se multiplicaban por los 6 del extractor, fuente tras
+# fuente: minutos de reloj y decenas de peticiones antes de rendirse.
+RESOLVE_DEADLINE = 120.0
 
 
 @dataclass(frozen=True)
@@ -275,17 +279,25 @@ def audios_of(site: Site, url: str, fetch=None) -> list[dict]:
     return extract_episode.scan_audios(fetch_html(site, url, fetch))
 
 
-def extract(url: str, on_step=None):
+def extract(url: str, on_step=None, deadline: float | None = None):
     """Costura del extractor: los tests la parchean aquí."""
-    return extract_episode.extract(url, on_step=on_step)
+    return extract_episode.extract(url, on_step=on_step, deadline=deadline)
 
 
-def resolve_stream(site: Site, url: str, on_step=None) -> tuple[dl.Source, list]:
-    """Resuelve el m3u8 de una ficha, con el reintento propio del CDN."""
+def resolve_stream(site: Site, url: str, on_step=None,
+                   deadline: float | None = None) -> tuple[dl.Source, list]:
+    """Resuelve el m3u8 de una ficha, con el reintento propio del CDN.
+
+    `deadline` es el instante (monotónico) en que se acaba el presupuesto de la
+    resolución completa; por defecto `RESOLVE_DEADLINE` segundos desde ahora.
+    """
+    if deadline is None:
+        deadline = time.monotonic() + RESOLVE_DEADLINE
     last: Exception | None = None
+    attempt = 0
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            m3u8, _nseg, audio = extract(url, on_step=on_step)
+            m3u8, _nseg, audio = extract(url, on_step=on_step, deadline=deadline)
             # El CDN corta la playlist y los segmentos con "File deleted by DMCA
             # request" si la petición no lleva el Referer de nupload.
             return dl.Source(
@@ -295,6 +307,11 @@ def resolve_stream(site: Site, url: str, on_step=None) -> tuple[dl.Source, list]
             # El CDN devuelve de vez en cuando la página "File deleted by DMCA
             # request": es transitoria y el siguiente intento suele resolver.
             last = exc
-            if attempt < ATTEMPTS:
-                time.sleep(RETRY_DELAY * attempt)
-    raise dl.FrameXError(f"{site.name}: sin fuente para {url}: {last}")
+            remaining = deadline - time.monotonic()
+            if attempt >= ATTEMPTS or remaining <= 0:
+                break
+            time.sleep(min(RETRY_DELAY * attempt, remaining))
+    raise dl.FrameXError(
+        f"{site.name}: presupuesto de resolución agotado para {url} "
+        f"tras {attempt} intento(s): {last}"
+    )

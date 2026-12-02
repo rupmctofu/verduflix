@@ -44,7 +44,7 @@ not in this branch.
 | T9 | S2 | inline | `tests/test_download_engine.py` — 9 tests: segments, retries, cancel, disk guard, native subtitles |
 | T10 | S2 | inline | `scrape_common.py` — one shared scraper module; adapters are thin wrappers |
 | T11 | S2 | worker | pending — split `framextv_dl.py` along its existing seams (needs T9 first) |
-| T12 | S2 | worker | pending — one retry budget instead of adapter 3 × extractor 6 |
+| T12 | S2 | inline | one `deadline` per resolution, propagated into the extractor (`RESOLVE_DEADLINE = 120 s`) |
 
 ## Fase 3 — follow-up (not started)
 
@@ -125,3 +125,11 @@ not in this branch.
   recording: `_is_media_chunk` rejects anything under 1 KiB that does not start like
   TS/MP4/audio, so a fake segment must be a real 0x47-prefixed packet, or the test
   spends 20 s in retry sleeps. Still offline: `Ran 446 tests`, `OK` (13 s).
+- **L16** — T12: un solo presupuesto de tiempo por resolución. `extract_episode`
+  acepta `deadline` en `http`, `verify_playlist`, `extract_source` y `extract`, y
+  corta la cadena de reintentos (nunca la primera fuente); `scrape_common` fija
+  `RESOLVE_DEADLINE = 120 s` y lo propaga, así que el peor caso deja de ser
+  "3 intentos x 6 x cada fuente" y pasa a ser tiempo acotado. Cuatro tests nuevos
+  en `test_extract_episode.py::ResolveBudgetTest`, deterministas con un `deadline`
+  vencido (sin relojes falsos ni sleeps). Tres fixtures se adaptaron para aceptar
+  el keyword nuevo. GREEN: `Ran 450 tests`, `OK`.
