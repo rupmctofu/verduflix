@@ -132,3 +132,9 @@ pushed. Fase 3 (bot-era registry surface, 7 orphaned scripts) is still not done.
   en `test_extract_episode.py::ResolveBudgetTest`, deterministas con un `deadline`
   vencido (sin relojes falsos ni sleeps). Tres fixtures se adaptaron para aceptar
   el keyword nuevo. GREEN: `Ran 450 tests`, `OK`.
+- **L17** — Polish round closed: `scrape_deadline` only swallows the import cycle,
+  `_api_call` takes an absolute deadline so no mirror can re-spend a fresh timeout
+  slice, `stream_sources` delegates the bound instead of recomputing it, and the
+  budget message no longer reads "tras 0 intento(s): None". Suite: `Ran 460 tests`,
+  `OK`. Remaining advisories are cosmetic and tracked here, not fixed:
+  none affects a download.

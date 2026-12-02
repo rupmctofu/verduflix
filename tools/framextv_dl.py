@@ -267,7 +267,7 @@ def scrape_deadline() -> float | None:
     """
     try:
         import scrape_common  # import perezoso: scrape_common importa este módulo
-    except Exception:
+    except ImportError:  # solo el ciclo de imports justifica no tener presupuesto
         return None
     return time.monotonic() + scrape_common.RESOLVE_DEADLINE
 
@@ -718,12 +718,23 @@ def ffprobe_bin() -> str:
 # ------------------------------------------------------------------------- API
 
 
-def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> dict:
+def _api_call(
+    path: str, params: dict | None = None, timeout: int = TIMEOUT,
+    deadline: float | None = None,
+) -> dict:
     last: Exception | None = None
     for base in API_BASES:
+        attempt_timeout = timeout
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                last = FrameXError(f"presupuesto de resolución agotado antes de pedir {path}")
+                break
+            attempt_timeout = max(1, min(timeout, int(remaining)))
         try:
             r = _http_get(
-                f"{base}{path}", params=params, headers={**HEADERS, **ORIGIN}, timeout=timeout
+                f"{base}{path}", params=params, headers={**HEADERS, **ORIGIN},
+                timeout=attempt_timeout,
             )
             r.raise_for_status()
             return r.json()
@@ -1168,9 +1179,11 @@ def stream_sources(
         if remaining is not None and remaining <= 0:
             errors.append("presupuesto de resolución agotado")
             break
-        timeout = STREAM_TIMEOUT if remaining is None else max(1, min(STREAM_TIMEOUT, int(remaining)))
         try:
-            data = _api_call("/api/stream", {**params, "provider": provider}, timeout=timeout)
+            data = _api_call(
+                "/api/stream", {**params, "provider": provider},
+                timeout=STREAM_TIMEOUT, deadline=deadline,
+            )
         except Exception as exc:
             errors.append(f"{provider}: {exc}")
             continue

@@ -238,7 +238,9 @@ class ResolveBudgetTest(unittest.TestCase):
              mock.patch.object(sc.time, "sleep") as sleep:
             with self.assertRaises(dl.FrameXError) as ctx:
                 sc.resolve_stream(site, "https://demo.tld/episodio/x-1x1/", deadline=expired)
-        self.assertIn("presupuesto", str(ctx.exception))
+        message = str(ctx.exception)
+        self.assertIn("presupuesto", message)
+        self.assertIn("antes de intentar", message)  # sin "0 intento(s): None"
         self.assertEqual(extract.call_count, 0)
         sleep.assert_not_called()
 

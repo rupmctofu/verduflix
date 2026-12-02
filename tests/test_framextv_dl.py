@@ -506,6 +506,17 @@ class ApiProviderTest(unittest.TestCase):
         self.assertNotIn("auto", dl.PROVIDER_ORDER)
         self.assertNotIn("valkyrie", dl.PROVIDER_ORDER)
 
+    def test_api_call_does_not_ask_a_mirror_with_an_expired_budget(self):
+        import time as _time
+
+        with mock.patch.object(dl, "_http_get") as get, \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl._api_call("/api/stream", {"provider": "bowler"},
+                             deadline=_time.monotonic() - 1)
+        self.assertIn("presupuesto", str(ctx.exception))
+        get.assert_not_called()
+
     def test_transport_failure_still_tries_the_next_mirror(self):
         dead = mock.Mock(status_code=503)
         dead.raise_for_status.side_effect = requests.exceptions.HTTPError("503", response=dead)

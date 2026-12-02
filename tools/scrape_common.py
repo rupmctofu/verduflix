@@ -295,6 +295,7 @@ def resolve_stream(site: Site, url: str, on_step=None,
         deadline = time.monotonic() + RESOLVE_DEADLINE
     last: Exception | None = None
     attempt = 0
+    started = 0  # intentos que de verdad llegaron a pedir algo
     budget_hit = False
     for attempt in range(1, ATTEMPTS + 1):
         # No se entra en un intento nuevo con el presupuesto ya gastado: el
@@ -303,6 +304,7 @@ def resolve_stream(site: Site, url: str, on_step=None,
         if deadline - time.monotonic() <= 0:
             budget_hit = True
             break
+        attempt = started = started + 1
         try:
             m3u8, _nseg, audio = extract(url, on_step=on_step, deadline=deadline)
             # El CDN corta la playlist y los segmentos con "File deleted by DMCA
@@ -322,9 +324,13 @@ def resolve_stream(site: Site, url: str, on_step=None,
                 break
             time.sleep(min(RETRY_DELAY * attempt, remaining))
     if budget_hit:
+        if not started:
+            raise dl.FrameXError(
+                f"{site.name}: presupuesto de resolución agotado antes de intentar {url}"
+            )
         raise dl.FrameXError(
             f"{site.name}: presupuesto de resolución agotado para {url} "
-            f"tras {attempt} intento(s): {last}"
+            f"tras {started} intento(s): {last}"
         )
     # Fallo normal de la fuente: el mensaje de siempre, que dice qué pasó.
     raise dl.FrameXError(f"{site.name}: sin fuente para {url}: {last}")
