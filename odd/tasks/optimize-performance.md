@@ -138,3 +138,7 @@ pushed. Fase 3 (bot-era registry surface, 7 orphaned scripts) is still not done.
   budget message no longer reads "tras 0 intento(s): None". Suite: `Ran 460 tests`,
   `OK`. Remaining advisories are cosmetic and tracked here, not fixed:
   none affects a download.
+- **L18** — Final polish: the source fallback applies the audio policy per source
+  (a dub can no longer win over a source with the requested track), the resolution
+  deadline is absolute everywhere and never floored to whole seconds, and the tests
+  that pin those two behaviours are deterministic. Suite: `Ran 464 tests`, `OK`.

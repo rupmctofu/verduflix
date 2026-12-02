@@ -517,6 +517,26 @@ class ApiProviderTest(unittest.TestCase):
         self.assertIn("presupuesto", str(ctx.exception))
         get.assert_not_called()
 
+    def test_a_second_mirror_gets_only_the_time_that_is_left(self):
+        dead = mock.Mock(status_code=503)
+        dead.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            "503", response=dead
+        )
+        dead.json.side_effect = ValueError("sin cuerpo JSON")
+        timeouts = []
+
+        def fake_get(url, **kwargs):
+            timeouts.append(kwargs["timeout"])
+            return dead
+
+        with mock.patch.object(dl, "_http_get", side_effect=fake_get), \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]), \
+             mock.patch.object(dl.time, "monotonic", side_effect=[100.0, 102.0]):
+            with self.assertRaises(dl.FrameXError):
+                dl._api_call("/api/stream", {"provider": "bowler"},
+                             timeout=30, deadline=104.0)
+        self.assertEqual(timeouts, [4.0, 2.0])
+
     def test_transport_failure_still_tries_the_next_mirror(self):
         dead = mock.Mock(status_code=503)
         dead.raise_for_status.side_effect = requests.exceptions.HTTPError("503", response=dead)

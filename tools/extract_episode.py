@@ -52,11 +52,12 @@ def looks_like_occlusion(data: bytes) -> bool:
 def _budget_timeout(timeout: float, deadline: float | None) -> float:
     """Timeout real de una petición: nunca más de lo que queda de presupuesto.
 
-    Sin truncar: con 1.9 s restantes se piden 1.9 s, no 1.
+    Sin truncar: con 1.9 s restantes se piden 1.9 s, no 1. El suelo es mínimo
+    (evita un timeout de cero) para no pasarse del presupuesto por redondeo.
     """
     if deadline is None:
         return timeout
-    return max(0.5, min(timeout, deadline - time.monotonic()))
+    return max(0.05, min(timeout, deadline - time.monotonic()))
 
 
 def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool = False,

@@ -277,12 +277,12 @@ class ResolveBudgetTest(unittest.TestCase):
         self.assertEqual(extract.call_count, 1)
 
     def test_a_request_near_the_deadline_shrinks_its_timeout(self):
-        """Con poco presupuesto, el timeout se recorta al tiempo que queda."""
+        """Con poco presupuesto, el timeout sigue al tiempo que queda."""
         resp = mock.Mock(status_code=200, content=b"x" * 2048)
-        deadline = time.monotonic() + 2
-        with mock.patch.object(ex.requests, "get", return_value=resp) as get:
-            ex.http("https://cdn/x", timeout=30, deadline=deadline)
-        self.assertLessEqual(get.call_args.kwargs["timeout"], 2)
+        with mock.patch.object(ex.requests, "get", return_value=resp) as get, \
+             mock.patch.object(ex.time, "monotonic", return_value=100.0):
+            ex.http("https://cdn/x", timeout=30, deadline=101.9)
+        self.assertAlmostEqual(get.call_args.kwargs["timeout"], 1.9, places=3)
 
     def test_an_expired_budget_does_not_hide_a_working_source(self):
         """El presupuesto no rompe la resolución normal: sin deadline, resuelve."""

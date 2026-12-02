@@ -1049,8 +1049,6 @@ class SeasonQueryTest(unittest.TestCase):
         self.assertEqual((season, episode), (None, None))
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class AudioFallbackTest(unittest.TestCase):
@@ -1087,3 +1085,6 @@ class AudioFallbackTest(unittest.TestCase):
         with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
             source, _subs, used = dl.stream_with_fallback(item, 3, 3, audio="vo")
         self.assertEqual((source.url, used), ("https://cdn/dub.m3u8", "pelisflix"))
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
