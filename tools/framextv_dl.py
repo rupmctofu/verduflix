@@ -1160,6 +1160,22 @@ def tv_season_numbers(show_id: str) -> list[int]:
     return sorted(set(nums))
 
 
+def _playlist_serves(url: str) -> bool:
+    """¿La URL entrega una playlist HLS de verdad?
+
+    El API puede devolver la URL de un CDN que ya no sirve ese título (400, 503,
+    "Bad request"): sin comprobarlo, la primera fuente del orden gana y la
+    descarga muere aunque otra fuente del mismo título funcione.
+    """
+    try:
+        r = _http_get(url, headers={**HEADERS, **ORIGIN}, timeout=TIMEOUT)
+        r.raise_for_status()
+        text = (r.text or "").lstrip()
+        return text.startswith("#EXTM3U")
+    except Exception:
+        return False
+
+
 def stream_sources(
     item: Item, season: int | None = None, episode: int | None = None,
     deadline: float | None = None,
@@ -1191,6 +1207,9 @@ def stream_sources(
         sources = data.get("sources") or []
         for src in sources:
             if (src.get("type") or "").lower() == "hls" and src.get("url"):
+                if not _playlist_serves(src["url"]):
+                    errors.append(f"{provider}: la playlist no se sirve")
+                    continue
                 subs = [
                     Subtitle(url=s["url"], lang=(s.get("lang") or s.get("language") or "").lower())
                     for s in (data.get("subtitles") or [])

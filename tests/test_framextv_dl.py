@@ -415,6 +415,53 @@ class ResultDurationTest(unittest.TestCase):
             self.assertFalse(target.exists())
 
 
+class PlaylistValidationTest(unittest.TestCase):
+    """Una URL de CDN que no sirve playlist no puede ser "la" fuente."""
+
+    ITEM = dl.Item("67136", "This Is Us", "tv", "2016")
+
+    def _api(self, provider, url):
+        return {"sources": [{"type": "hls", "url": url, "quality": "Auto", "server": provider}],
+                "subtitles": []}
+
+    def test_a_dead_cdn_is_skipped_for_the_next_provider(self):
+        def fake_api(path, params=None, timeout=30, deadline=None):
+            if params["provider"] == "royal_champion":
+                return self._api("royal_champion", "https://cdn/dead.m3u8")
+            return self._api("dragon_rider", "https://cdn/live.m3u8")
+
+        def fake_get(url, **kwargs):
+            resp = mock.Mock(status_code=200 if "live" in url else 400)
+            resp.text = "#EXTM3U\n#EXTINF:2,\nseg.ts\n" if "live" in url else '{"success":"false"}'
+            if resp.status_code != 200:
+                resp.raise_for_status.side_effect = requests.exceptions.HTTPError("400")
+            else:
+                resp.raise_for_status = lambda: None
+            return resp
+
+        with mock.patch.object(dl, "_api_call", side_effect=fake_api), \
+             mock.patch.object(dl, "_http_get", side_effect=fake_get), \
+             mock.patch.object(dl, "PROVIDER_ORDER",
+                               ["royal_champion", "dragon_rider"]), \
+             mock.patch.object(dl, "_preferred_provider", None):
+            source, _subs = dl.stream_sources(self.ITEM, 3, 3)
+        self.assertEqual(source.url, "https://cdn/live.m3u8")
+
+    def test_when_no_cdn_serves_the_title_it_says_so(self):
+        def fake_api(path, params=None, timeout=30, deadline=None):
+            return self._api(params["provider"], "https://cdn/dead.m3u8")
+
+        resp = mock.Mock(status_code=400, text='{"success":"false"}')
+        resp.raise_for_status.side_effect = requests.exceptions.HTTPError("400")
+        with mock.patch.object(dl, "_api_call", side_effect=fake_api), \
+             mock.patch.object(dl, "_http_get", return_value=resp), \
+             mock.patch.object(dl, "PROVIDER_ORDER", ["royal_champion"]), \
+             mock.patch.object(dl, "_preferred_provider", None):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl.stream_sources(self.ITEM, 3, 3)
+        self.assertIn("playlist no se sirve", str(ctx.exception))
+
+
 class SessionTest(unittest.TestCase):
     def setUp(self):
         dl._thread_local.session = None
