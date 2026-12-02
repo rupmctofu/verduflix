@@ -1248,7 +1248,8 @@ def stream_sources(
             for s in (data.get("subtitles") or [])
             if s.get("url")
         ]
-        _preferred_provider = provider
+        # No se recuerda como proveedor preferido: su playlist no llegó a
+        # comprobarse, así que no hay evidencia de que sirva para el siguiente.
         return Source(
             url=src["url"], quality=src.get("quality") or "", server=src.get("server") or ""
         ), subs
