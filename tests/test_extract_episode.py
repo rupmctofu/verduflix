@@ -227,7 +227,7 @@ class ResolveBudgetTest(unittest.TestCase):
         self.assertIn("presupuesto", str(ctx.exception))
         self.assertEqual(source.call_count, 1)
 
-    def test_resolve_stream_does_not_retry_past_the_deadline(self):
+    def test_an_expired_budget_does_not_start_any_attempt(self):
         import framextv_dl as dl
         import scrape_common as sc
 
@@ -240,8 +240,40 @@ class ResolveBudgetTest(unittest.TestCase):
             with self.assertRaises(dl.FrameXError) as ctx:
                 sc.resolve_stream(site, "https://demo.tld/episodio/x-1x1/", deadline=expired)
         self.assertIn("presupuesto", str(ctx.exception))
-        self.assertEqual(extract.call_count, 1)
+        self.assertEqual(extract.call_count, 0)
         sleep.assert_not_called()
+
+    def test_a_normal_source_failure_keeps_the_source_message(self):
+        """Sin agotar el presupuesto, el error dice 'sin fuente', no 'presupuesto'."""
+        import framextv_dl as dl
+        import scrape_common as sc
+
+        site = sc.Site(name="demo", env_var="DEMO_BASE",
+                       default_base="https://demo.tld", card_types=())
+        with mock.patch.object(sc, "extract",
+                               side_effect=RuntimeError("404 permanente")), \
+             mock.patch.object(sc.time, "sleep"):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                sc.resolve_stream(site, "https://demo.tld/episodio/x-1x1/")
+        message = str(ctx.exception)
+        self.assertIn("sin fuente", message)
+        self.assertIn("404 permanente", message)
+        self.assertNotIn("presupuesto", message)
+
+    def test_no_attempt_starts_after_the_deadline(self):
+        """Dormir hasta el límite no autoriza una llamada más al extractor."""
+        import framextv_dl as dl
+        import scrape_common as sc
+
+        site = sc.Site(name="demo", env_var="DEMO_BASE",
+                       default_base="https://demo.tld", card_types=())
+        clock = iter([100.0, 100.0, 220.0, 220.0, 220.0, 220.0])
+        with mock.patch.object(sc, "extract", side_effect=RuntimeError("boom")) as extract, \
+             mock.patch.object(sc.time, "monotonic", side_effect=lambda: next(clock)), \
+             mock.patch.object(sc.time, "sleep"):
+            with self.assertRaises(dl.FrameXError):
+                sc.resolve_stream(site, "https://demo.tld/episodio/x-1x1/", deadline=220.0)
+        self.assertEqual(extract.call_count, 1)
 
     def test_an_expired_budget_does_not_hide_a_working_source(self):
         """El presupuesto no rompe la resolución normal: sin deadline, resuelve."""
