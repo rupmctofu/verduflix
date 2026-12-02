@@ -197,7 +197,7 @@ class PlaylistHeadersTest(unittest.TestCase):
     def test_fetch_playlist_sends_source_headers(self):
         source = dl.Source("https://cdn/x.m3u8", headers={"Referer": "https://nupload.top/"})
         with mock.patch.object(
-            dl.requests, "get", return_value=self._response("#EXTM3U\n#EXTINF:2,\nseg.ts\n")
+            dl, "_http_get", return_value=self._response("#EXTM3U\n#EXTINF:2,\nseg.ts\n")
         ) as get:
             segs = dl.fetch_playlist(source.url, headers=source.headers)
         self.assertEqual(segs, [("https://cdn/seg.ts", 2.0)])
@@ -205,7 +205,7 @@ class PlaylistHeadersTest(unittest.TestCase):
 
     def test_fetch_playlist_without_headers_keeps_defaults(self):
         with mock.patch.object(
-            dl.requests, "get", return_value=self._response("#EXTM3U\n#EXTINF:2,\nseg.ts\n")
+            dl, "_http_get", return_value=self._response("#EXTM3U\n#EXTINF:2,\nseg.ts\n")
         ) as get:
             dl.fetch_playlist("https://cdn/x.m3u8")
         self.assertNotIn("Referer", get.call_args.kwargs["headers"])
@@ -215,7 +215,7 @@ class PlaylistHeadersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             chunk = self._response("")
             chunk.content = b"\x47" + b"\x00" * 2048
-            with mock.patch.object(dl.requests, "get", return_value=chunk) as get:
+            with mock.patch.object(dl, "_http_get", return_value=chunk) as get:
                 dl._download_segment(
                     0, "https://cdn/seg.ts", Path(tmp), 1, {"done": 0, "bytes": 0},
                     headers={"Referer": "https://nupload.top/"},

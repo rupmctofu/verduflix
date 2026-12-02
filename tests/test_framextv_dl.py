@@ -5,6 +5,7 @@ import os
 import stat
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -152,7 +153,7 @@ class SubtitleTest(unittest.TestCase):
             srt = "1\n00:00:01,000 --> 00:00:02,000\nhola\n"
             resp = mock.Mock(text=srt, status_code=200)
             resp.raise_for_status = lambda: None
-            with mock.patch.object(dl.requests, "get", return_value=resp):
+            with mock.patch.object(dl, "_http_get", return_value=resp):
                 out = dl.download_subtitle("http://x/sub", target)
             self.assertEqual(out.name, "Movie (1999).es.srt")
             self.assertEqual(out.read_text(encoding="utf-8").strip().splitlines()[0], "1")
@@ -299,7 +300,7 @@ class LibraryPermissionsTest(unittest.TestCase):
         srt = "1\n00:00:01,000 --> 00:00:02,000\nhola\n"
         resp = mock.Mock(text=srt, status_code=200)
         resp.raise_for_status = lambda: None
-        with mock.patch.object(dl.requests, "get", return_value=resp):
+        with mock.patch.object(dl, "_http_get", return_value=resp):
             out = dl.download_subtitle("http://x/sub", target)
         self.assertEqual(out.name, "Movie (1999).es.srt")
         self.assertEqual(self._mode(out), 0o644)
@@ -309,7 +310,7 @@ class LibraryPermissionsTest(unittest.TestCase):
         vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhola\n"
         resp = mock.Mock(text=vtt, status_code=200)
         resp.raise_for_status = lambda: None
-        with mock.patch.object(dl.requests, "get", return_value=resp):
+        with mock.patch.object(dl, "_http_get", return_value=resp):
             out = dl.download_native_subtitle(track, self.root / "Movie (1999).es")
         self.assertEqual(out.name, "Movie (1999).es.vtt")
         self.assertEqual(self._mode(out), 0o644)
@@ -326,7 +327,7 @@ class PlaylistTest(unittest.TestCase):
         )
         resp = mock.Mock(text=playlist, status_code=200)
         resp.raise_for_status = lambda: None
-        with mock.patch.object(dl.requests, "get", return_value=resp):
+        with mock.patch.object(dl, "_http_get", return_value=resp):
             segs = dl.fetch_playlist("https://cdn.example/x/master.m3u8?t=1")
         self.assertEqual(segs[0][0], "https://cdn.example/x/seg-1-v1-a1.ts?t=abc")
         self.assertEqual(segs[1][0], "https://cdn.example/x/seg-2-v1-a1.ts?t=def")
@@ -337,7 +338,7 @@ class PlaylistTest(unittest.TestCase):
         playlist = "#EXTM3U\n#EXTINF:10.0,\nhttps://cdn.example/a.ts\n"
         resp = mock.Mock(text=playlist, status_code=200)
         resp.raise_for_status = lambda: None
-        with mock.patch.object(dl.requests, "get", return_value=resp):
+        with mock.patch.object(dl, "_http_get", return_value=resp):
             segs = dl.fetch_playlist("https://cdn.example/x/master.m3u8")
         self.assertEqual(segs[0][0], "https://cdn.example/a.ts")
 
@@ -385,6 +386,47 @@ class ResultDurationTest(unittest.TestCase):
         with mock.patch.object(dl, "verify") as verify:
             self.assertEqual(result.duration_of(path), 7.0)
         verify.assert_not_called()
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        dl._thread_local.session = None
+
+    def tearDown(self):
+        dl._thread_local.session = None
+
+    def test_one_session_per_thread(self):
+        """La segunda petición del hilo reusa sesión y conexión."""
+        sess = mock.Mock()
+        with mock.patch.object(dl, "_new_session", side_effect=lambda: sess) as made:
+            self.assertIs(dl.session(), sess)
+            self.assertIs(dl._http_get("https://x/a"), sess.get.return_value)
+            self.assertIs(dl._http_get("https://x/b"), sess.get.return_value)
+        made.assert_called_once_with()
+        self.assertEqual([c.args[0] for c in sess.get.call_args_list],
+                         ["https://x/a", "https://x/b"])
+
+    def test_each_thread_gets_its_own_session(self):
+        """`requests.Session` no es segura entre hilos: una por hilo."""
+        made = []
+        seen = {}
+
+        def factory():
+            sess = mock.Mock()
+            made.append(sess)
+            return sess
+
+        def other():
+            seen["other"] = dl.session()
+
+        with mock.patch.object(dl, "_new_session", side_effect=factory):
+            seen["main"] = dl.session()
+            worker = threading.Thread(target=other)
+            worker.start()
+            worker.join()
+        self.assertIs(seen["main"], made[0])
+        self.assertIs(seen["other"], made[1])
+        self.assertIsNot(seen["main"], seen["other"])
 
 
 if __name__ == "__main__":

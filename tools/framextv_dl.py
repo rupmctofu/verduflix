@@ -119,6 +119,35 @@ REMUX_TIMEOUT = 900
 # el valor 8 heredado del bot no acelera nada aquí, solo acerca el OOM.
 DEFAULT_WORKERS = vfc.DEFAULTS["workers"]
 
+
+# Una petición y un handshake TCP+TLS por segmento es puro coste en este CPU: la
+# sesión reusa la conexión. Es por hilo porque `requests.Session` no es segura
+# entre hilos y las descargas van en un ThreadPoolExecutor.
+_thread_local = threading.local()
+
+
+def _new_session() -> requests.Session:
+    sess = requests.Session()
+    adapter = requests.adapters.HTTPAdapter(
+        pool_connections=1, pool_maxsize=max(1, DEFAULT_WORKERS)
+    )
+    sess.mount("http://", adapter)
+    sess.mount("https://", adapter)
+    return sess
+
+
+def session() -> requests.Session:
+    """Sesión HTTP del hilo actual, creada la primera vez que se usa."""
+    sess = getattr(_thread_local, "session", None)
+    if sess is None:
+        sess = _thread_local.session = _new_session()
+    return sess
+
+
+def _http_get(url: str, **kwargs) -> requests.Response:
+    """Única puerta HTTP del módulo: siempre por la sesión, nunca `requests.get`."""
+    return session().get(url, **kwargs)
+
 # El modo "auto" del agregador devuelve vacío de forma intermitente; probar
 # proveedores explícitos en orden hasta que uno responda. El que funciona se
 # recuerda para el resto del proceso (clave al bajar una temporada completa).
@@ -634,7 +663,7 @@ def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> 
     last: Exception | None = None
     for base in API_BASES:
         try:
-            r = requests.get(
+            r = _http_get(
                 f"{base}{path}", params=params, headers={**HEADERS, **ORIGIN}, timeout=timeout
             )
             r.raise_for_status()
@@ -1136,7 +1165,7 @@ def stream_with_fallback(
 
 
 def fetch_playlist(url: str, _depth: int = 0, headers: dict | None = None) -> list[tuple[str, float]]:
-    r = requests.get(url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT)
+    r = _http_get(url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT)
     r.raise_for_status()
     text = r.text
 
@@ -1182,7 +1211,7 @@ def estimate_bytes(segments: list[tuple[str, float]], headers: dict | None = Non
     total_dur = sum(d for _, d in segments) or 1.0
     first_url, first_dur = segments[0]
     try:
-        with requests.get(first_url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT, stream=True) as r:
+        with _http_get(first_url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT, stream=True) as r:
             r.raise_for_status()
             size = int(r.headers.get("Content-Length") or 0)
         if size and first_dur:
@@ -1232,7 +1261,7 @@ def _download_segment(
     last: Exception | None = None
     for attempt in range(1, SEGMENT_ATTEMPTS + 1):
         try:
-            r = requests.get(url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT)
+            r = _http_get(url, headers={**HEADERS, **(headers or {})}, timeout=TIMEOUT)
             r.raise_for_status()
             if not _is_media_chunk(r.content):
                 raise FrameXError(
@@ -1336,7 +1365,7 @@ def download_subtitle(url: str, target: Path) -> Path | None:
     `target` ya incluye el idioma (ej. "Movie (1999).es"); no se le quita sufijo.
     """
     try:
-        r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+        r = _http_get(url, headers=HEADERS, timeout=TIMEOUT)
         r.raise_for_status()
         text = r.text.strip()
         if not text or "-->" not in text[:2000]:
@@ -1528,7 +1557,7 @@ def parse_subtitle_tracks(text: str, base_url: str) -> list[SubtitleTrack]:
 
 def fetch_subtitle_tracks(url: str) -> list[SubtitleTrack]:
     try:
-        r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+        r = _http_get(url, headers=HEADERS, timeout=TIMEOUT)
         if r.ok and "#EXT-X-MEDIA" in r.text:
             return parse_subtitle_tracks(r.text, url)
     except Exception:
@@ -1555,7 +1584,7 @@ def join_vtt(parts: list[str]) -> str:
 def download_native_subtitle(track: SubtitleTrack, target: Path) -> Path | None:
     """Baja una pista de subtítulos del manifiesto (perfectamente sincronizada)."""
     try:
-        r = requests.get(track.url, headers=HEADERS, timeout=TIMEOUT)
+        r = _http_get(track.url, headers=HEADERS, timeout=TIMEOUT)
         r.raise_for_status()
         text = r.text
         if "#EXTM3U" in text:  # media playlist de segmentos WebVTT
@@ -1566,7 +1595,7 @@ def download_native_subtitle(track: SubtitleTrack, target: Path) -> Path | None:
             ]
             parts = []
             for seg_url in urls:
-                seg = requests.get(seg_url, headers=HEADERS, timeout=TIMEOUT)
+                seg = _http_get(seg_url, headers=HEADERS, timeout=TIMEOUT)
                 seg.raise_for_status()
                 parts.append(seg.text)
             if not parts:
