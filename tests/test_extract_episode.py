@@ -182,6 +182,16 @@ class SeszPathTest(unittest.TestCase):
                 ex.extract_source("https://nupload.my/watch/C1", "castellano")
         self.assertIn("301", str(ctx.exception))
 
+    def test_dead_page_reports_the_status_not_a_missing_token(self):
+        """Un 404 de nupload se reporta como tal, no como un token ausente."""
+        dead = mock.Mock(text="<html>not found</html>", status_code=404)
+        with mock.patch.object(ex.requests, "get", return_value=dead):
+            with self.assertRaises(RuntimeError) as ctx:
+                ex.extract_source("https://nupload.my/watch/C1", "castellano")
+        message = str(ctx.exception)
+        self.assertIn("404", message)
+        self.assertNotIn("sesz", message)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

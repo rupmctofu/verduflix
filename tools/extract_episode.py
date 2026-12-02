@@ -271,7 +271,12 @@ def _emit(on_step, **data) -> None:
 def extract_source(nupload_url: str, audio: str, on_step=None) -> tuple[str, int, str]:
     """Resuelve el m3u8 canónico de UNA fuente (token `sesz` de nupload)."""
     _emit(on_step, step="source", audio=audio, message=f"consultando fuente {audio}")
-    nupload_html = requests.get(nupload_url, headers=HEADERS, timeout=30).text
+    page = requests.get(nupload_url, headers=HEADERS, timeout=30)
+    if page.status_code != 200:
+        raise RuntimeError(
+            f"nupload {audio} devolvió {page.status_code}: {nupload_url}"
+        )
+    nupload_html = page.text
 
     if "sesz" in nupload_html:
         _emit(on_step, step="sesz", audio=audio, message="resolviendo CDN (sesz)")
