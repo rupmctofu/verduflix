@@ -712,6 +712,51 @@ class ResolveItemAutoTest(unittest.TestCase):
         self.assertEqual(got.sources, ("pelisflix",))
 
 
+class FramextvMemoTest(unittest.TestCase):
+    """Una sola petición a frameXTV por término y resolución."""
+
+    ITEM = dl.Item("603", "The Matrix", "movie", "1999")
+
+    def test_search_all_and_the_variant_loop_share_one_request(self):
+        calls = []
+
+        def fake(term):
+            calls.append(term)
+            return [self.ITEM]
+
+        with mock.patch.object(dl, "search", side_effect=fake), \
+             mock.patch.object(dl, "enabled_sources", return_value=("framextv",)):
+            dl.resolve_item("the matrix", provider="auto")
+        self.assertEqual(calls, ["the matrix"])
+
+    def test_the_canonical_resolver_replays_the_cached_empty(self):
+        calls = []
+
+        def fake(term):
+            calls.append(term)
+            return []
+
+        with mock.patch.object(dl, "search", side_effect=fake), \
+             mock.patch.object(dl, "enabled_sources", return_value=("framextv",)):
+            with self.assertRaises(dl.FrameXError):
+                dl.resolve_item("matrix", provider="auto")
+        self.assertEqual(calls, ["matrix"])
+
+    def test_each_resolution_asks_framextv_again(self):
+        calls = []
+
+        def fake(term):
+            calls.append(term)
+            return [self.ITEM]
+
+        for _ in range(2):
+            with mock.patch.object(dl, "search", side_effect=fake), \
+                 mock.patch.object(dl, "enabled_sources", return_value=("framextv",)):
+                dl.resolve_item("the matrix", provider="auto")
+            self.assertEqual(calls, ["the matrix"])
+            calls.clear()
+
+
 class StreamFallbackTest(unittest.TestCase):
     """Descarga: se prueban las fuentes del item en orden hasta que una resuelva."""
 

@@ -629,9 +629,15 @@ class Result:
     durations: dict[Path, float] = field(default_factory=dict)
 
     def duration_of(self, path: Path) -> float:
-        """Duración del archivo; sondea una sola vez y recuerda el resultado."""
+        """Duración del archivo; sondea una sola vez y recuerda el resultado.
+
+        Un 0.0 es un fallo de sondeo, no un dato: no se memoriza.
+        """
         if path not in self.durations:
-            self.durations[path] = verify(path)[0]
+            duration = verify(path)[0]
+            if duration > 0:
+                self.durations[path] = duration
+            return duration
         return self.durations[path]
 
 
@@ -1336,6 +1342,7 @@ def remux(concat: Path, target: Path) -> None:
         detail = (result.stderr or "").strip().splitlines()[-3:]
         raise FrameXError(f"ffmpeg falló ({result.returncode}): {' | '.join(detail)}")
     if not tmp.exists() or tmp.stat().st_size == 0:
+        tmp.unlink(missing_ok=True)
         raise FrameXError("ffmpeg no generó salida")
     tmp.replace(target)
     library_file(target)

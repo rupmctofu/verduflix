@@ -26,7 +26,7 @@ suite, then remove the measurable costs found in the read-only audit
 | T3 | S2, S4 | inline | commit `0f880c8` — ffmpeg timeout + no leftover `*.part.mp4` |
 | T4 | S2, S4 | inline | commit `020b8bd` — one `ffprobe` per finished file (`verify` count 2→1) |
 | T5 | S2, S4 | inline | commit `68eef47` — one `requests.Session` per thread via `_http_get` |
-| T6 | S2 | inline | commit `ebbd052` — RAM 3.7 GiB → 2.9 GiB (7 places) + the test asserting it |
+| T6 | S2 | inline | commit `ebbd052` — RAM 3.7 GiB → 2.9 GiB (9 lines, 6 files) + the test asserting it |
 | T7 | S2, S4 | inline | commit `86e2c50` — `extract_source` reports the HTTP status of a dead page |
 | T8 | S2 | inline | commit the audit follow-up list for Fase 2/3 in this doc |
 
@@ -95,3 +95,19 @@ review slice.
   first (`'404' not found in 'nupload sin token sesz…'`), then GREEN.
 - **L11** — final suite for this branch: `Ran 431 tests`, `OK` (`make test` from the
   repo root reports the same run).
+- **L12** — independent `gentle-ai-verify` pass: T2-T7 all **pass**, risk item 4
+  (thread-local session in the segment pool) probed on the real pool — 2 worker
+  threads, 1 session each, main session never used by workers. It found one real
+  gap in T3: the `ffmpeg no generó salida` path left a 0-byte `*.part.mp4`; fixed,
+  and `duration_of` no longer memorises a `0.0` probe. Four probe tests added
+  (`FramextvMemoTest`, session-reuse in `download_segments`, empty-output remux,
+  zero-duration). GREEN: `Ran 437 tests`, `OK`. Recorded advisories, accepted as
+  design: the memo also collapses a same-term retry inside one resolution, and it
+  is process-global but cleared by `resolve_item` (no standalone `provider_search`
+  caller exists). Not covered by a test: the real 900 s ceiling.
+- **L13** — functional check after the changes: `--help` and `config status --json`
+  work, and `--dry-run --json "the matrix"` resolved over the network through the
+  new session (`ok: true`, `chosen_audio.audio: "vo"`, exit 0). In a harness shell
+  `config status` reports `configured: false` with `XDG_CONFIG_HOME` pointing into
+  the install prefix — the harness path redirect documented in the repo's AGENTS.md,
+  not a code change.

@@ -387,6 +387,31 @@ class ResultDurationTest(unittest.TestCase):
             self.assertEqual(result.duration_of(path), 7.0)
         verify.assert_not_called()
 
+    def test_zero_duration_is_not_cached(self):
+        """Un 0.0 es un fallo de sondeo, no un dato que se memorice."""
+        path = Path("/x/Ghost (1999).mp4")
+        result = dl.Result(True, "t", "d", outputs=[path])
+        with mock.patch.object(dl, "verify", side_effect=[(0.0, "no existe"), (42.0, None)]):
+            self.assertEqual(result.duration_of(path), 0.0)
+            self.assertEqual(result.duration_of(path), 42.0)
+
+    def test_remux_drops_an_empty_output_partial(self):
+        """ffmpeg con rc=0 y salida vacía tampoco deja `*.part.mp4`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            node = Path(tmp)
+            concat = node / "concat.ts"
+            concat.write_bytes(b"x")
+            target = dl.movie_target(dl.Item("1", "Obsesión", "movie", "2016"), node)
+            part = target.with_suffix(".part.mp4")
+            part.parent.mkdir(parents=True, exist_ok=True)
+            part.write_bytes(b"")
+            ok_run = mock.Mock(returncode=0, stderr="", stdout="")
+            with mock.patch.object(dl.subprocess, "run", return_value=ok_run):
+                with self.assertRaises(dl.FrameXError):
+                    dl.remux(concat, target)
+            self.assertFalse(part.exists())
+            self.assertFalse(target.exists())
+
 
 class SessionTest(unittest.TestCase):
     def setUp(self):
@@ -427,6 +452,28 @@ class SessionTest(unittest.TestCase):
         self.assertIs(seen["main"], made[0])
         self.assertIs(seen["other"], made[1])
         self.assertIsNot(seen["main"], seen["other"])
+
+    def test_download_segments_reuses_one_session_per_worker(self):
+        """El pool de segmentos usa una sesión por hilo, nunca una compartida."""
+        resp = mock.Mock(content=b"\x47" * 188)
+        resp.raise_for_status = lambda: None
+        per_thread = {}
+
+        def fake_get(url, **kwargs):
+            per_thread.setdefault(threading.get_ident(), set()).add(id(dl.session()))
+            return resp
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(dl, "_http_get", side_effect=fake_get), \
+             mock.patch.object(dl, "_is_media_chunk", return_value=True), \
+             mock.patch.object(dl, "_new_session", wraps=dl._new_session) as made:
+            dl.download_segments(
+                [(f"https://cdn.example/{i}.ts", 1.0) for i in range(6)],
+                Path(tmp), workers=2,
+            )
+        self.assertEqual(len(per_thread), 2)
+        self.assertTrue(all(len(v) == 1 for v in per_thread.values()))
+        self.assertEqual(made.call_count, 2)
 
 
 if __name__ == "__main__":
