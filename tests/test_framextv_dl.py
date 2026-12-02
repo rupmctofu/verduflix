@@ -268,6 +268,32 @@ class LibraryPermissionsTest(unittest.TestCase):
         self.assertEqual(self._mode(movies), 0o2750)
         self.assertEqual(self._mode(target.parent), 0o2775)
 
+    def test_remux_gives_up_when_ffmpeg_hangs(self):
+        """Un ffmpeg que no termina es un error claro, no una espera infinita."""
+        concat = self.root / "concat.ts"
+        concat.write_bytes(b"x")
+        target = dl.movie_target(dl.Item("1", "Obsesión", "movie", "2016"), self.root)
+        expired = dl.subprocess.TimeoutExpired("ffmpeg", dl.REMUX_TIMEOUT)
+        with mock.patch.object(dl.subprocess, "run", side_effect=expired):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl.remux(concat, target)
+        self.assertIn("ffmpeg", str(ctx.exception))
+        self.assertFalse(target.exists())
+
+    def test_failed_remux_leaves_no_partial_file(self):
+        concat = self.root / "concat.ts"
+        concat.write_bytes(b"x")
+        target = dl.movie_target(dl.Item("1", "Obsesión", "movie", "2016"), self.root)
+        part = target.with_suffix(".part.mp4")
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(b"medias")
+        failed = mock.Mock(returncode=1, stderr="boom", stdout="")
+        with mock.patch.object(dl.subprocess, "run", return_value=failed):
+            with self.assertRaises(dl.FrameXError):
+                dl.remux(concat, target)
+        self.assertFalse(part.exists())
+        self.assertFalse(target.exists())
+
     def test_srt_sidecar_is_group_readable(self):
         target = self.root / "Movie (1999).es"
         srt = "1\n00:00:01,000 --> 00:00:02,000\nhola\n"

@@ -111,6 +111,9 @@ ORIGIN = {"Origin": "https://framextv.cc", "Referer": "https://framextv.cc/"}
 TIMEOUT = 30
 STREAM_TIMEOUT = 60
 SEGMENT_ATTEMPTS = 5
+# Un remux con -c copy de una película larga tarda minutos en este CPU; el tope
+# existe para que un ffmpeg colgado no bloquee la ejecución para siempre.
+REMUX_TIMEOUT = 900
 
 # Descargas de segmento en paralelo. Este host tiene 2 núcleos y 3.7 GiB de RAM:
 # el valor 8 heredado del bot no acelera nada aquí, solo acerca el OOM.
@@ -1283,8 +1286,15 @@ def remux(concat: Path, target: Path) -> None:
         ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(concat), "-c", "copy", "-bsf:a", "aac_adtstoasc", str(tmp),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=REMUX_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        tmp.unlink(missing_ok=True)
+        raise FrameXError(f"ffmpeg no terminó en {REMUX_TIMEOUT} s: remux abortado")
     if result.returncode != 0:
+        tmp.unlink(missing_ok=True)
         detail = (result.stderr or "").strip().splitlines()[-3:]
         raise FrameXError(f"ffmpeg falló ({result.returncode}): {' | '.join(detail)}")
     if not tmp.exists() or tmp.stat().st_size == 0:
