@@ -704,6 +704,7 @@ def _api_rejection(exc: Exception) -> str | None:
 
 def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> dict:
     last: Exception | None = None
+    rejection: str | None = None
     for base in API_BASES:
         try:
             r = _http_get(
@@ -712,10 +713,12 @@ def _api_call(path: str, params: dict | None = None, timeout: int = TIMEOUT) -> 
             r.raise_for_status()
             return r.json()
         except Exception as exc:  # failover entre espejos de la API
-            rejection = _api_rejection(exc)
-            if rejection:
-                raise FrameXError(f"API rechazó {path}: {rejection}")
+            # Un espejo puede rechazar por semántica mientras otro sirve la misma
+            # petición: se recuerda el motivo, pero el failover no se corta aquí.
+            rejection = rejection or _api_rejection(exc)
             last = exc
+    if rejection:
+        raise FrameXError(f"API rechazó {path}: {rejection}")
     raise FrameXError(f"API no disponible: {last}")
 
 
