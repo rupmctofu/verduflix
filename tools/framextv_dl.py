@@ -151,9 +151,21 @@ def _provider_module(provider: str):
     )
 
 
+# Memo del resolutor: `search_all` y el resolver canónico piden lo mismo a la API
+# frameXTV (TMDB) con el mismo término. Vive lo que dura un `resolve_item`.
+_FRAMEXTV_MEMO: dict[str, list[Item]] = {}
+
+
+def _framextv_search(term: str) -> list[Item]:
+    """Una sola petición a frameXTV por término, dentro de una resolución."""
+    if term not in _FRAMEXTV_MEMO:
+        _FRAMEXTV_MEMO[term] = search(term)
+    return _FRAMEXTV_MEMO[term]
+
+
 def provider_search(term: str, provider: str = "framextv") -> list[Item]:
     module = _provider_module(provider)
-    return search(term) if module is None else module.search(term)
+    return _framextv_search(term) if module is None else module.search(term)
 
 
 def provider_seasons(item: Item, provider: str = "framextv") -> list[int]:
@@ -943,6 +955,7 @@ def resolve_item(
     term, season, episode = parse_query(text)
     if not term:
         raise FrameXError("consulta vacía")
+    _FRAMEXTV_MEMO.clear()  # cada resolución vuelve a preguntar a la API
     provider = (provider or "auto").strip().lower()
     if provider != "auto":
         _provider_module(provider)  # falla claro antes de tocar la red
@@ -962,7 +975,7 @@ def resolve_item(
 
     if not items and provider != "framextv":
         try:
-            canonical = search(term)  # API frameXTV = TMDB
+            canonical = _framextv_search(term)  # API frameXTV = TMDB
         except FrameXError:
             canonical = []
         if canonical:

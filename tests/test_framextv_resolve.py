@@ -674,6 +674,23 @@ class ResolveItemAutoTest(unittest.TestCase):
         self.assertIn("nada de nada", message)
         self.assertIn("ninguna fuente", message)
 
+    def test_auto_asks_framextv_once_per_term(self):
+        """`search_all` y el resolver canónico comparten petición, no la repiten."""
+        with mock.patch.object(dl, "search_all", return_value=[]), \
+             mock.patch.object(dl, "search", return_value=[]) as tmdb_search:
+            with self.assertRaises(dl.FrameXError):
+                dl.resolve_item("rick y morty")
+        self.assertEqual(tmdb_search.call_args_list, [mock.call("rick y morty")])
+
+    def test_memo_does_not_leak_between_resolutions(self):
+        """Cada resolución vuelve a preguntar: el memo dura una sola llamada."""
+        with mock.patch.object(dl, "search_all", return_value=[]), \
+             mock.patch.object(dl, "search", return_value=[]) as tmdb_search:
+            for _ in range(2):
+                with self.assertRaises(dl.FrameXError):
+                    dl.resolve_item("rick y morty")
+        self.assertEqual(tmdb_search.call_count, 2)
+
     def test_explicit_provider_stamps_the_source(self):
         item = dl.Item("p1", "The Matrix", "movie", "1999")
         with mock.patch.object(dl, "provider_search", return_value=[item]) as search:
