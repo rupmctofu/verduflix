@@ -49,6 +49,16 @@ def looks_like_occlusion(data: bytes) -> bool:
     return b"file deleted" in low or b"dmca" in low or b"<html" in low
 
 
+def _budget_timeout(timeout: float, deadline: float | None) -> float:
+    """Timeout real de una petición: nunca más de lo que queda de presupuesto.
+
+    Sin truncar: con 1.9 s restantes se piden 1.9 s, no 1.
+    """
+    if deadline is None:
+        return timeout
+    return max(0.5, min(timeout, deadline - time.monotonic()))
+
+
 def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool = False,
          deadline: float | None = None):
     """GET con la receta completa de headers y reintentos (oclusión + transitorio)."""
@@ -58,9 +68,7 @@ def http(url: str, timeout: int = 30, allow_redirects: bool = True, stream: bool
             raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {url}: {last}")
         # El timeout también se recorta: una petición que arranca con poco
         # presupuesto no puede comerse los 20/30 s completos y pasarse del límite.
-        attempt_timeout = timeout
-        if deadline is not None:
-            attempt_timeout = max(1, min(timeout, int(deadline - time.monotonic())))
+        attempt_timeout = _budget_timeout(timeout, deadline)
         try:
             r = requests.get(url, headers=HEADERS, timeout=attempt_timeout,
                              allow_redirects=allow_redirects, stream=stream)
@@ -292,7 +300,7 @@ def extract_source(nupload_url: str, audio: str, on_step=None,
     remaining = None if deadline is None else deadline - time.monotonic()
     if remaining is not None and remaining <= 0:
         raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {nupload_url}")
-    timeout = 30 if remaining is None else max(1, min(30, int(remaining)))
+    timeout = _budget_timeout(30, deadline)
     page = requests.get(nupload_url, headers=HEADERS, timeout=timeout)
     if page.status_code != 200:
         raise RuntimeError(
@@ -334,7 +342,7 @@ def extract(episode_url: str, on_step=None, deadline: float | None = None):
     remaining = None if deadline is None else deadline - time.monotonic()
     if remaining is not None and remaining <= 0:
         raise RuntimeError(f"presupuesto de resolución agotado antes de pedir {episode_url}")
-    timeout = 30 if remaining is None else max(1, min(30, int(remaining)))
+    timeout = _budget_timeout(30, deadline)
     r = requests.get(episode_url, headers=HEADERS, timeout=timeout)
     html = r.text
     if r.status_code >= 500:

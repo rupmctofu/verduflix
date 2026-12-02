@@ -730,7 +730,8 @@ def _api_call(
             if remaining <= 0:
                 last = FrameXError(f"presupuesto de resolución agotado antes de pedir {path}")
                 break
-            attempt_timeout = max(1, min(timeout, int(remaining)))
+            # Sin truncar: con 1.4 s restantes se piden 1.4 s, no 1.
+            attempt_timeout = max(0.5, min(timeout, remaining))
         try:
             r = _http_get(
                 f"{base}{path}", params=params, headers={**HEADERS, **ORIGIN},
