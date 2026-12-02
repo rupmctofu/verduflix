@@ -447,12 +447,24 @@ class PlaylistValidationTest(unittest.TestCase):
             source, _subs = dl.stream_sources(self.ITEM, 3, 3)
         self.assertEqual(source.url, "https://cdn/live.m3u8")
 
+    def test_an_unproven_cdn_is_kept_as_a_last_resort(self):
+        """Un 503 en la sonda no prueba que el CDN esté muerto: se conserva."""
+        def fake_api(path, params=None, timeout=30, deadline=None):
+            return self._api(params["provider"], "https://cdn/maybe.m3u8")
+
+        resp = mock.Mock(status_code=503, text="")
+        with mock.patch.object(dl, "_api_call", side_effect=fake_api), \
+             mock.patch.object(dl, "_http_get", return_value=resp), \
+             mock.patch.object(dl, "PROVIDER_ORDER", ["balloon"]), \
+             mock.patch.object(dl, "_preferred_provider", None):
+            source, _subs = dl.stream_sources(self.ITEM, 3, 3)
+        self.assertEqual(source.url, "https://cdn/maybe.m3u8")
+
     def test_when_no_cdn_serves_the_title_it_says_so(self):
         def fake_api(path, params=None, timeout=30, deadline=None):
             return self._api(params["provider"], "https://cdn/dead.m3u8")
 
-        resp = mock.Mock(status_code=400, text='{"success":"false"}')
-        resp.raise_for_status.side_effect = requests.exceptions.HTTPError("400")
+        resp = mock.Mock(status_code=404, text='{"success":"false"}')
         with mock.patch.object(dl, "_api_call", side_effect=fake_api), \
              mock.patch.object(dl, "_http_get", return_value=resp), \
              mock.patch.object(dl, "PROVIDER_ORDER", ["royal_champion"]), \

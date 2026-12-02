@@ -1160,20 +1160,29 @@ def tv_season_numbers(show_id: str) -> list[int]:
     return sorted(set(nums))
 
 
-def _playlist_serves(url: str) -> bool:
+def _playlist_serves(url: str, deadline: float | None = None) -> bool | None:
     """¿La URL entrega una playlist HLS de verdad?
 
     El API puede devolver la URL de un CDN que ya no sirve ese título (400, 503,
     "Bad request"): sin comprobarlo, la primera fuente del orden gana y la
     descarga muere aunque otra fuente del mismo título funcione.
+
+    Devuelve `None` cuando la comprobación no pudo concluir (red, timeout): eso no
+    prueba que la fuente esté muerta, así que el llamador la guarda como último
+    recurso en vez de descartarla.
     """
+    timeout = TIMEOUT
+    if deadline is not None:
+        timeout = max(0.05, min(TIMEOUT, deadline - time.monotonic()))
     try:
-        r = _http_get(url, headers={**HEADERS, **ORIGIN}, timeout=TIMEOUT)
-        r.raise_for_status()
-        text = (r.text or "").lstrip()
-        return text.startswith("#EXTM3U")
+        r = _http_get(url, headers={**HEADERS, **ORIGIN}, timeout=timeout)
     except Exception:
-        return False
+        return None  # no hubo respuesta: ni probado ni descartado
+    if r.status_code >= 500 or r.status_code == 429:
+        return None  # el servicio está caído o limitando: puede volver
+    if r.status_code >= 400:
+        return False  # respondió que no: este CDN no sirve este título
+    return (r.text or "").lstrip().startswith("#EXTM3U")
 
 
 def stream_sources(
@@ -1191,6 +1200,7 @@ def stream_sources(
         order.insert(0, _preferred_provider)
 
     errors: list[str] = []
+    unproven: tuple[dict, dict, str] | None = None
     for provider in order:
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
@@ -1207,8 +1217,16 @@ def stream_sources(
         sources = data.get("sources") or []
         for src in sources:
             if (src.get("type") or "").lower() == "hls" and src.get("url"):
-                if not _playlist_serves(src["url"]):
+                served = _playlist_serves(src["url"], deadline)
+                if served is False:
                     errors.append(f"{provider}: la playlist no se sirve")
+                    continue
+                if served is None:
+                    # La sonda no concluyó: no se descarta la fuente, se guarda
+                    # por si ninguna otra responde.
+                    errors.append(f"{provider}: la playlist no se pudo comprobar")
+                    if unproven is None:
+                        unproven = (src, data, provider)
                     continue
                 subs = [
                     Subtitle(url=s["url"], lang=(s.get("lang") or s.get("language") or "").lower())
@@ -1222,6 +1240,18 @@ def stream_sources(
                     server=src.get("server") or "",
                 ), subs
         errors.append(f"{provider}: {data.get('error') or 'sin fuentes'}")
+
+    if unproven is not None:
+        src, data, provider = unproven
+        subs = [
+            Subtitle(url=s["url"], lang=(s.get("lang") or s.get("language") or "").lower())
+            for s in (data.get("subtitles") or [])
+            if s.get("url")
+        ]
+        _preferred_provider = provider
+        return Source(
+            url=src["url"], quality=src.get("quality") or "", server=src.get("server") or ""
+        ), subs
 
     detail = "; ".join(errors[-3:])
     raise FrameXError(f"Sin fuentes HLS para {item.title}: {detail}")
