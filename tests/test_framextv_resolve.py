@@ -1016,3 +1016,36 @@ class PosterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class SeasonQueryTest(unittest.TestCase):
+    """Una consulta con temporada/episodio es de serie, nunca de película."""
+
+    MOVIE = dl.Item("459468", "This Is Us", "movie", "2017")
+    SERIES = dl.Item("67136", "This Is Us", "tv", "2016")
+
+    def test_a_season_query_picks_the_series_over_an_exact_movie(self):
+        with mock.patch.object(dl, "search_all", return_value=[self.MOVIE, self.SERIES]):
+            item, candidates, season, episode = dl.resolve_item("this is us s3e3")
+        self.assertEqual((item.type, item.year), ("tv", "2016"))
+        self.assertEqual((season, episode), (3, 3))
+        self.assertEqual([c.type for c in candidates], ["tv"])
+
+    def test_a_season_query_ignores_a_movie_candidate_with_the_same_title(self):
+        with mock.patch.object(dl, "search_all", return_value=[self.MOVIE, self.SERIES]):
+            _item, candidates, _s, _e = dl.resolve_item("this is us s3e3")
+        self.assertNotIn(self.MOVIE, candidates)
+
+    def test_a_season_query_with_only_movies_says_what_is_wrong(self):
+        with mock.patch.object(dl, "search_all", return_value=[self.MOVIE]):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl.resolve_item("this is us s3e3")
+        message = str(ctx.exception)
+        self.assertIn("serie", message)
+        self.assertIn("this is us", message.lower())
+
+    def test_a_movie_query_without_season_is_untouched(self):
+        with mock.patch.object(dl, "search_all", return_value=[self.MOVIE]):
+            item, _c, season, episode = dl.resolve_item("this is us")
+        self.assertEqual(item.type, "movie")
+        self.assertEqual((season, episode), (None, None))
