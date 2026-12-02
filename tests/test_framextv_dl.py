@@ -486,10 +486,13 @@ class ApiProviderTest(unittest.TestCase):
     """El API retiró proveedores y lo dice con un 404 que hay que propagar."""
 
     # Roster vivo según /api/providers (verificado el 2026-12-01).
+    # `executioner` pasó de "down" a "available" entre dos consultas del mismo
+    # día: el roster es dinámico, esto solo impide reañadir nombres retirados.
     LIVE_AVAILABLE = {
         "royal_champion", "bowler", "balloon", "giant", "dragon_rider",
         "super_barbarian", "musketeer", "monk", "headhunter", "vidnest",
-        "vidly", "bigdaddy", "little_prince",
+        "vidly", "bigdaddy", "little_prince", "executioner", "healer",
+        "velarium", "skeleton_king",
     }
 
     def test_provider_order_only_lists_live_providers(self):
@@ -561,6 +564,21 @@ class ApiProviderTest(unittest.TestCase):
         message = str(ctx.exception)
         self.assertIn("API no disponible", message)
         self.assertNotIn("rechazó", message)
+
+    def test_rate_limit_and_timeout_are_not_semantic_rejections(self):
+        """408/429 son transitorios: conservan el mensaje de caída."""
+        for status in (408, 429):
+            limited = mock.Mock(status_code=status)
+            limited.raise_for_status.side_effect = requests.exceptions.HTTPError(
+                str(status), response=limited
+            )
+            limited.json.return_value = {"error": "rate limited", "code": "too_many"}
+            with mock.patch.object(dl, "_http_get", return_value=limited), \
+                 mock.patch.object(dl, "API_BASES", ["https://a.test"]):
+                with self.assertRaises(dl.FrameXError) as ctx:
+                    dl._api_call("/api/stream", {"provider": "bowler"})
+            self.assertIn("API no disponible", str(ctx.exception))
+            self.assertNotIn("rechazó", str(ctx.exception))
 
     def test_transport_failure_still_tries_the_next_mirror(self):
         dead = mock.Mock(status_code=503)
