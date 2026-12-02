@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Política de idioma de audio (S9): castellano peninsular por defecto.
+"""Política de idioma de audio (S9): VO (versión original) por defecto.
 
-Castellano es el único idioma que autoriza una descarga por sí solo: cualquier
-otra pista hay que pedirla explícitamente con `--audio`. La política trabaja
+VO es el único idioma que autoriza una descarga por sí solo: cualquier otra
+pista hay que pedirla explícitamente con `--audio`. La política trabaja
 sobre las etiquetas reales que publican las páginas (`CASTELLANO`, `SUBTITULADO`,
 `LATINO`, y el modificador `Principal`), nunca sobre una pista asumida.
 
-Una etiqueta que no se reconoce queda como `unknown` y jamás cuenta como
-castellano: cae en el camino de bloqueo.
+Una etiqueta que no se reconoce queda como `unknown` y jamás cuenta como VO:
+cae en el camino de bloqueo.
 """
 
-DEFAULT_AUDIO = "castellano"
+DEFAULT_AUDIO = "vo"
 AUDIO_CHOICES = ("castellano", "latino", "vose", "vo", "any")
 
 CASTELLANO = "castellano"
@@ -38,7 +38,7 @@ def _normalize(text) -> str:
 
 
 def normalize_request(requested) -> str:
-    """Idioma pedido, validado contra `AUDIO_CHOICES` (default castellano)."""
+    """Idioma pedido, validado contra `AUDIO_CHOICES` (default VO)."""
     value = _normalize(requested or DEFAULT_AUDIO).strip()
     if value not in AUDIO_CHOICES:
         raise ValueError(
@@ -87,7 +87,10 @@ def decide(
     """Decisión completa: `ok`, motivo, idioma pedido, pistas y pista elegida.
 
     `explicit_fuente` es el consentimiento de `--fuente framextv`: autoriza el
-    inglés de framextv cuando es la única fuente, y queda anotado en `consent`.
+    inglés de framextv cuando es la única fuente y el idioma pedido es
+    `castellano`, y queda anotado en `consent`. Nunca autoriza un doblaje por
+    defecto: con VO, framextv ya es la pista original y no hace falta consentir
+    nada.
     """
     requested = normalize_request(requested)
     audios = [dict(a) for a in (audios or [])]
@@ -95,14 +98,14 @@ def decide(
     chosen = select(requested, audios)
     reason = None
     consent = None
-    if chosen is None and requested == DEFAULT_AUDIO and explicit_fuente:
+    if chosen is None and requested == CASTELLANO and explicit_fuente:
         consent = "--fuente framextv"
         chosen = audios[0] if audios else None
     if chosen is None:
         english_only = bool(sources) and all(s == "framextv" for s in sources)
         reason = (
             "english_only_source_requires_confirmation"
-            if requested == DEFAULT_AUDIO and english_only
+            if requested == CASTELLANO and english_only
             else "audio_language_unavailable"
         )
     return {

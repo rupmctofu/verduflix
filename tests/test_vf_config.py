@@ -139,7 +139,7 @@ class ConfigPathTest(unittest.TestCase):
 
 MATRIX = {
     "media_root": ("/srv/media", "/file/media", "/env/media", "/flag/media"),
-    "audio": ("castellano", "latino", "vose", "any"),
+    "audio": ("vo", "castellano", "latino", "any"),
     "sources": (["framextv", "seriesflix", "pelisflix"], ["pelisflix"],
                 ["framextv"], ["seriesflix"]),
     "workers": (2, 3, 4, 5),
@@ -296,7 +296,7 @@ class PreserveWithoutConfigTest(unittest.TestCase):
         with sandbox():
             args = dl.build_parser().parse_args(["consulta"])
             self.assertEqual(args.workers, 2)
-            self.assertEqual(args.audio, "castellano")
+            self.assertEqual(args.audio, "vo")
             self.assertIsNone(args.subs)
             self.assertEqual(args.fuente, "auto")
 
@@ -341,7 +341,8 @@ class WiringTest(unittest.TestCase):
                                    return_value=(MOVIE, [MOVIE], None, None)), \
                  mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS):
                 code, out, _err = run_cli(
-                    ["the matrix", "--dry-run", "--json", "--root", str(root / "flagmedia")]
+                    ["the matrix", "--dry-run", "--json", "--root", str(root / "flagmedia"),
+                     "--audio", "castellano"]
                 )
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(out)["root"], str(root / "flagmedia"))
@@ -429,7 +430,7 @@ class ConfigInitTest(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             data = vfc.load(path)
             self.assertEqual(data["media_root"], str(media))
-            self.assertEqual(data["audio"], "castellano")
+            self.assertEqual(data["audio"], "vo")
             self.assertEqual(data["workers"], 2)
             self.assertEqual(data["sources"], ["framextv", "seriesflix", "pelisflix"])
             # ruta efectiva y contenido exacto, siempre visibles
@@ -799,7 +800,9 @@ class ConfigHelpTest(unittest.TestCase):
              mock.patch.object(dl, "resolve_item", return_value=(MOVIE, [MOVIE], None, None)), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "download_query") as download:
-            code, out, _err = run_cli(["the matrix", "--dry-run", "--json"])
+            code, out, _err = run_cli(
+                ["the matrix", "--dry-run", "--json", "--audio", "castellano"]
+            )
         self.assertEqual(code, 0)
         download.assert_not_called()
         self.assertEqual(json.loads(out)["query"], "the matrix")

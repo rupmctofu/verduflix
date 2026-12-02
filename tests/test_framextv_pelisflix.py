@@ -483,7 +483,7 @@ class DispatchTest(unittest.TestCase):
                  mock.patch.object(dl, "fetch_subtitle_tracks") as tracks:
                 result = dl.download_query(
                     "breaking bad s1e1", root=root, subs_lang="es",
-                    track=False, provider="pelisflix",
+                    track=False, provider="pelisflix", audio="castellano",
                 )
             self.assertEqual(result.outputs, [target])
             self.assertTrue(target.exists())
@@ -517,7 +517,7 @@ class DispatchTest(unittest.TestCase):
                  mock.patch.object(dl, "download_subtitle") as subs:
                 result = dl.download_query(
                     "spider-man un nuevo dia", root=root, subs_lang="es",
-                    track=False, provider="pelisflix",
+                    track=False, provider="pelisflix", audio="castellano",
                 )
             self.assertEqual(result.outputs, [target])
             self.assertTrue(target.exists())

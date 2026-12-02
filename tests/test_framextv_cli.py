@@ -75,7 +75,10 @@ class DryRunJsonTest(unittest.TestCase):
     def test_emits_one_json_object_with_targets_under_srv_media(self):
         with tempfile_root() as root, resolves_to(MOVIE), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS):
-            code, out, err = run_cli(["the matrix", "--dry-run", "--json", "--root", str(root)])
+            code, out, err = run_cli(
+                ["the matrix", "--dry-run", "--json", "--root", str(root),
+                 "--audio", "castellano"]
+            )
         payload = json.loads(out)  # falla si hay algo más que un objeto
         self.assertEqual(code, 0)
         self.assertEqual(err, "")
@@ -99,7 +102,10 @@ class DryRunJsonTest(unittest.TestCase):
              mock.patch.object(dl, "provider_seasons", return_value=[1]) as seasons, \
              mock.patch.object(dl, "provider_episodes", return_value=episodes), \
              mock.patch.object(dl, "download_query") as download:
-            code, out, _err = run_cli(["breaking bad", "--dry-run", "--json", "--root", str(root)])
+            code, out, _err = run_cli(
+                ["breaking bad", "--dry-run", "--json", "--root", str(root),
+                 "--audio", "castellano"]
+            )
         payload = json.loads(out)
         self.assertEqual(code, 0)
         download.assert_not_called()
@@ -116,7 +122,10 @@ class DryRunJsonTest(unittest.TestCase):
     def test_dry_run_writes_nothing_to_disk(self):
         with tempfile_root() as root, resolves_to(MOVIE), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS):
-            code, _out, _err = run_cli(["the matrix", "--dry-run", "--json", "--root", str(root)])
+            code, _out, _err = run_cli(
+                ["the matrix", "--dry-run", "--json", "--root", str(root),
+                 "--audio", "castellano"]
+            )
             self.assertEqual(code, 0)
             self.assertEqual(list(Path(root).iterdir()), [])
 
@@ -124,7 +133,10 @@ class DryRunJsonTest(unittest.TestCase):
         with tempfile_root() as root, resolves_to(MOVIE), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "download_query") as download:
-            code, out, _err = run_cli(["the matrix", "--dry-run", "--root", str(root)])
+            code, out, _err = run_cli(
+                ["the matrix", "--dry-run", "--root", str(root),
+                 "--audio", "castellano"]
+            )
         self.assertEqual(code, 0)
         download.assert_not_called()
         self.assertIn("Nada descargado (--dry-run)", out)
@@ -260,7 +272,7 @@ class HelpTest(unittest.TestCase):
         self.assertEqual(args.query, "consulta")
         self.assertEqual(args.pick, 0)
         self.assertEqual(args.fuente, "auto")
-        self.assertEqual(args.audio, "castellano")
+        self.assertEqual(args.audio, "vo")
         self.assertFalse(args.json)
         self.assertFalse(args.dry_run)
         self.assertIsNone(args.limit)

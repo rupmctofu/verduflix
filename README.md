@@ -42,9 +42,9 @@ python3 tools/framextv_dl.py config show           # values + where each came fr
 python3 tools/framextv_dl.py config doctor         # paths, permissions, ffmpeg
 ```
 
-`config init` detects the library root, proposes `castellano` and all three
-sources, asks only what it cannot deduce, writes the file with mode `0600` and
-prints its exact path and contents. An agent should run `config init` and relay
+`config init` detects the library root, proposes `vo` (the original version) and
+all three sources, asks only what it cannot deduce, writes the file with mode
+`0600` and prints its exact path and contents. An agent should run `config init` and relay
 its questions; `verduflix.example.toml` is a commented reference, not a file to
 copy.
 
@@ -60,7 +60,7 @@ python3 tools/framextv_dl.py "breaking bad s2e5"          # one episode
 python3 tools/framextv_dl.py "harry potter" --pick 2      # choose from the list
 python3 tools/framextv_dl.py "the matrix" --dry-run       # plan only, no download
 python3 tools/framextv_dl.py "the matrix" --dry-run --json # plan as JSON
-python3 tools/framextv_dl.py "relatos salvajes" --audio any # accept a non-castellano track
+python3 tools/framextv_dl.py "relatos salvajes" --audio any # accept whatever track exists
 ```
 
 Segment downloads use two workers by default. This host has 2 cores and 3.7 GiB
@@ -109,32 +109,36 @@ never touched — only what the run creates.
 
 ## Language policy
 
-Castellano (peninsular Spanish) is the preferred audio and the CLI's default.
-Before downloading anything it reads the language selectors of the title page:
+VO — the original version — is the CLI's default and the only audio it accepts
+on its own. Before downloading anything it reads the language selectors of the
+title page:
 
-- **Castellano available** → that track is used (the default/`Principal` server
-  when a language has several).
-- **No Castellano** → nothing is downloaded. The CLI lists the audios the title
-  really has, with their labels, prints the exact flags that would authorise one
-  and exits with code `3` (language decision required).
-- **Only framextv resolves the title** → framextv is English-only, so the run
-  also stops instead of taking English silently.
+- **VO available** → that track is used (the default/`Principal` server when a
+  language has several).
+- **No VO** → nothing is downloaded. The CLI lists the audios the title really
+  has, with their labels, prints the exact flags that would authorise one and
+  exits with code `3` (language decision required).
 - **Another candidate in the same search has the language** → the blocking
   message says so: it lists those candidates with their number, title, year and
   the source that offers the audio, plus the `--pick N` that takes one. It never
   picks them for you.
+- **Spanish production** → its own original track is published as `castellano`,
+  not as `vo`, so it does not match the default and the run stops for a
+  decision. Nothing is assumed in either direction.
+- **Only framextv resolves the title** → framextv carries the original English
+  track, labelled `vo`, so this is the normal path: it downloads with no consent
+  step.
 
-Explicit consent is required to download any other language:
+A language other than VO must be asked for explicitly:
 
 ```bash
-python3 tools/framextv_dl.py "relatos salvajes" --audio latino   # latino | vose | vo
-python3 tools/framextv_dl.py "relatos salvajes" --audio any      # whatever exists
-python3 tools/framextv_dl.py "the matrix" --fuente framextv      # English from framextv
+python3 tools/framextv_dl.py "relatos salvajes" --audio castellano  # also latino | vose
+python3 tools/framextv_dl.py "relatos salvajes" --audio any         # whatever exists
 ```
 
 `--dry-run` names the track that would be used (or the blocking condition)
 without downloading anything, and a page label the parser cannot recognise is
-treated as `unknown`, never as Castellano.
+treated as `unknown`, never as VO.
 
 ## Sources
 
@@ -171,8 +175,11 @@ chatter and errors go to stderr. Combine it with `--dry-run` to get the resolved
 title and target paths without downloading:
 
 ```bash
-python3 tools/framextv_dl.py "the matrix" --dry-run --json | python3 -m json.tool
+python3 tools/framextv_dl.py "the matrix" --dry-run --json --audio castellano | python3 -m json.tool
 ```
+
+(That example asks for `castellano` explicitly to show a dub; without `--audio`
+the default is `vo`.)
 
 ```json
 {
@@ -217,10 +224,9 @@ The full schema is in [docs/CLI.md](docs/CLI.md).
 - **Out of space / stalled.** Segments are written under
   `VERDUFLIX_WORK_DIR` (default `<root>/.framextv-tmp`), never `/tmp`.
 - **Exit code `3`.** The title has no track in the requested language (default
-  `castellano`) or framextv is the only source. Nothing was downloaded: show the
-  user the listed `audios` and ask which language they want, then re-run with
-  `--audio latino|vose|vo|any` or `--fuente framextv`. Do not pick a language for
-  them.
+  `vo`, the original version). Nothing was downloaded: show the user the listed
+  `audios` and ask which language they want, then re-run with
+  `--audio castellano|latino|vose|any`. Do not pick a language for them.
 - **Subtitles missing.** Only `framextv` carries subtitle tracks; the scraped
   sources are video-only, so `--subs` is ignored for them.
 - **Corrupt result.** A finished file is verified with ffprobe and deleted if it

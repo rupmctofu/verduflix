@@ -1,6 +1,6 @@
 ---
 name: verduflix
-description: Search and download a movie, a whole series season, or a single episode into the Plex library at /srv/media (movies/ and tv/) using the local verduflix CLI. Use when the user asks to download, add, grab or fill in a film, show, season or episode for the library — for example "bájame The Matrix", "descarga Breaking Bad en español", "add season 2 of Dark". Defaults to castellano audio and asks before downloading any other language; nothing is downloaded until the language is clear.
+description: Search and download a movie, a whole series season, or a single episode into the Plex library at /srv/media (movies/ and tv/) using the local verduflix CLI. Use when the user asks to download, add, grab or fill in a film, show, season or episode for the library — for example "bájame The Matrix", "descarga Breaking Bad en español", "add season 2 of Dark". Defaults to VO (the original version) audio and never downloads a dub unless the user asks for one explicitly.
 ---
 
 # verduflix
@@ -74,7 +74,7 @@ python3 tools/framextv_dl.py "the matrix" --dry-run --json
 # restrict to one source
 python3 tools/framextv_dl.py "dark s1" --fuente seriesflix
 
-# accept a track that is not castellano (needs the user's explicit choice)
+# a language other than VO needs the user's explicit choice
 python3 tools/framextv_dl.py "relatos salvajes" --audio latino
 python3 tools/framextv_dl.py "the matrix" --audio any
 ```
@@ -83,30 +83,39 @@ Season/episode markers: `s3`, `season 3`, `temporada 3`, `s2e5`, `2x5`.
 
 ## Language rule (read this before downloading)
 
-The user watches **Castellano peninsular**; that is the default and the only
+The user watches **VO, the original version**; that is the default and the only
 language the CLI downloads on its own. It checks the audio selectors of the
 title page (seriesflix/pelisflix publish `CASTELLANO`, `LATINO`, `SUBTITULADO`
-blocks; framextv is English-only) and stops when the preference cannot be met.
+blocks; framextv carries only the original English, labelled `vo`) and stops when
+that cannot be met.
 
+- **Never pass `--audio` on your own initiative.** The default is already VO and
+  an explicit flag overrides it: `--audio castellano` downloads a Spanish dub.
+  Pass `--audio <lang>` only when the user explicitly asked for that language in
+  this conversation, and pass exactly that language — never `any`, never a guess.
 - Exit code `3` means **nothing was downloaded** because a language decision is
   required. The output lists the audios the title really has, with their labels.
-- When that happens: **stop and ask the user** which language they want. Never
-  choose one yourself, never assume `latino` == `castellano`, and never retry
-  silently with a different `--audio` value.
+- When that happens: **stop and ask the user** whether they accept a different
+  language. Never choose one yourself, never assume `latino` == `castellano`,
+  and never retry silently with a different `--audio` value.
 - Read the **alternatives** list first. When another candidate of the same search
   does have the requested language, both the message and `alternatives` in JSON
   name it (`{pick, title, year, audio, source}`) with the `--pick N` that takes
   it. Show it to the user and let them choose; never add `--pick` on your own.
 - After the user answers, re-run the same command with exactly one of
-  `--audio latino`, `--audio vose`, `--audio vo` or `--audio any`, or with
-  `--fuente framextv` if they accepted the English-only framextv copy.
-- `castellano` is never a fallback for another label: `unknown` labels block too.
+  `--audio castellano`, `--audio latino`, `--audio vose` or `--audio any`.
+- A Spanish production is labelled `castellano`, not `vo`, so its own VO track
+  does not match the default: treat it as a language question to ask, and never
+  decide on your own that "Spanish film" means the dub is fine.
+- `unknown` labels block too: a label the parser cannot recognise is never
+  accepted.
 
 ## Preferred workflow
 
 1. `--dry-run --json` first. It resolves the title, the audio track and the
    exact destination paths without downloading. Confirm the title and year match
-   what the user asked for, and that `chosen_audio` is castellano.
+   what the user asked for, and that `chosen_audio` is `vo` (the original
+   version) unless the user asked for another language.
 2. If the JSON came back `ok: true`, run the same command **without**
    `--dry-run`, in the foreground. Long downloads take minutes; do not start
    several at once on this host.
@@ -163,7 +172,7 @@ python3 tools/framextv_dl.py "the matrix" --dry-run --json | python3 -m json.too
 | `0` | Everything requested is in the library (downloaded or already present) | Report the paths |
 | `1` | Nothing was done: no results, or no file landed | Show the `failures`/`error`, do not loop |
 | `2` | Error: invalid usage, ambiguous query, or a source is down | Ambiguous → show the numbered candidates and ask which one (then `--pick N`); source down → report the host from the error |
-| `3` | Language decision required: no track in `--audio`, or only framextv (English) resolves | **Stop.** Show the available `audios` with their labels and the `alternatives` (if any) and ask the user which language or which `--pick` they want; re-run only with the flag they chose (`--audio latino|vose|vo|any`, `--fuente framextv`, `--pick N`). Nothing was downloaded |
+| `3` | Language decision required: no track in the requested language (default `vo`, the original version) | **Stop.** Show the available `audios` with their labels and the `alternatives` (if any) and ask the user which language or which `--pick` they want; re-run only with the flag they chose (`--audio castellano|latino|vose|any`, `--pick N`). Nothing was downloaded |
 
 `failures[]` holds one line per file that failed. A season can exit `1` with some
 episodes already downloaded: report exactly which ones are missing.

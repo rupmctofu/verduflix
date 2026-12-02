@@ -18,8 +18,8 @@
 # Raíz de la biblioteca que Plex ya escanea. Dentro se usan movies/ y tv/.
 # media_root = "/ruta/a/tu/biblioteca"
 
-# Idioma de audio aceptado por defecto: castellano | latino | vose | vo | any.
-# audio = "castellano"
+# Idioma de audio aceptado por defecto: vo (versión original) | castellano | latino | vose | any.
+# audio = "vo"
 
 # Fuentes habilitadas. El CLI solo consulta estas con --fuente auto.
 # sources = ["framextv", "seriesflix", "pelisflix"]

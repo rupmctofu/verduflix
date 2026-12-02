@@ -303,7 +303,8 @@ class AmbiguousQueryDownloadTest(unittest.TestCase):
         with mock.patch.object(dl, "provider_search", return_value=items), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "_download_one", side_effect=dl.FrameXError("corte")):
-            result = dl.download_query("the matrix", provider="pelisflix", track=False)
+            result = dl.download_query("the matrix", provider="pelisflix", track=False,
+                                       audio="castellano")
         self.assertIsInstance(result, dl.Result)
         self.assertFalse(result.ok)
         self.assertIn("corte", result.failures[0])
@@ -314,7 +315,8 @@ class AmbiguousQueryDownloadTest(unittest.TestCase):
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "_download_one", side_effect=dl.FrameXError("corte")):
             result = dl.download_query(
-                "spider-man un nuevo dia", provider="pelisflix", track=False
+                "spider-man un nuevo dia", provider="pelisflix", track=False,
+                audio="castellano",
             )
         self.assertIsInstance(result, dl.Result)
         self.assertFalse(result.ok)
@@ -324,7 +326,8 @@ class AmbiguousQueryDownloadTest(unittest.TestCase):
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "_download_one", side_effect=dl.FrameXError("corte")):
             result = dl.download_query(
-                "harry potter", provider="pelisflix", track=False, pick=2
+                "harry potter", provider="pelisflix", track=False, pick=2,
+                audio="castellano",
             )
         self.assertIsInstance(result, dl.Result)
         self.assertFalse(result.ok)
@@ -362,7 +365,8 @@ class DownloadItemTest(unittest.TestCase):
         with mock.patch.object(dl, "provider_search", return_value=[item]), \
              mock.patch.object(dl, "item_audios", return_value=PAGE_AUDIOS), \
              mock.patch.object(dl, "download_item", return_value=sentinel) as download_item:
-            result = dl.download_query("the matrix", provider="pelisflix", track=False)
+            result = dl.download_query("the matrix", provider="pelisflix", track=False,
+                                       audio="castellano")
         self.assertIs(result, sentinel)
         self.assertEqual(download_item.call_args.args[1:], ("the matrix", None, None))
         self.assertEqual(download_item.call_args.args[0].id, item.id)

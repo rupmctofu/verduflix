@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Política de idioma (S9/S10): castellano por defecto y bloqueo explícito.
+"""Política de idioma (S9/S10): VO por defecto y bloqueo explícito.
 
 Nada de red: las etiquetas se prueban sobre el HTML real de los bloques de
 seriesflix/pelisflix y la decisión sobre listas de audios construidas a mano.
@@ -150,8 +150,8 @@ class LabelDiscoveryTest(unittest.TestCase):
 
 
 class DecideTest(unittest.TestCase):
-    def test_default_is_castellano(self):
-        self.assertEqual(apol.DEFAULT_AUDIO, "castellano")
+    def test_default_is_vo(self):
+        self.assertEqual(apol.DEFAULT_AUDIO, "vo")
         self.assertEqual(apol.AUDIO_CHOICES,
                          ("castellano", "latino", "vose", "vo", "any"))
 
@@ -192,6 +192,38 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(apol.decide("vose", [VOSE_TRACK])["chosen"]["audio"], "vose")
         self.assertEqual(apol.decide("vo", [FRAMEXTV_TRACK])["chosen"]["audio"], "vo")
 
+    def test_the_default_never_falls_back_to_a_dub(self):
+        """Sin idioma pedido manda VO: ni con --fuente explícita entra un doblaje."""
+        decision = apol.decide(None, [CASTELLANO_TRACK], sources=["pelisflix"],
+                               explicit_fuente=True)
+        self.assertFalse(decision["ok"])
+        self.assertIsNone(decision["chosen"])
+        self.assertIsNone(decision["consent"])
+        self.assertEqual(decision["requested_audio"], "vo")
+        self.assertEqual(decision["reason"], "audio_language_unavailable")
+
+    def test_a_resolved_dub_is_rejected_when_vo_was_requested(self):
+        """Segunda puerta: la pista que resuelve el extractor también se filtra.
+
+        `extract_episode` recorre las etiquetas de la página en su propio orden
+        (castellano primero), así que el stream puede acabar siendo un doblaje
+        aunque la decisión previa fuera correcta. Esto se comprueba antes de
+        bajar el primer segmento.
+        """
+        self.assertEqual(apol.resolved_reason("vo", "pelisflix", "castellano"),
+                         "audio_language_unavailable")
+        self.assertEqual(apol.resolved_reason("vo", "pelisflix", "latino"),
+                         "audio_language_unavailable")
+        self.assertIsNone(apol.resolved_reason("vo", "pelisflix", "vo"))
+        self.assertIsNone(apol.resolved_reason("vo", "framextv", ""))
+        self.assertIsNone(
+            apol.resolved_reason("castellano", "framextv", "", consent=True)
+        )
+        self.assertEqual(
+            apol.resolved_reason("castellano", "framextv", "", consent=False),
+            "english_only_source_requires_confirmation",
+        )
+
     def test_any_takes_whatever_exists_preferring_castellano(self):
         decision = apol.decide("any", [VOSE_TRACK, CASTELLANO_TRACK])
         self.assertTrue(decision["ok"])
@@ -212,7 +244,7 @@ class DecideTest(unittest.TestCase):
 class CliBlockTest(unittest.TestCase):
     """El CLI no descarga nada cuando el idioma pedido no está (S9/S10)."""
 
-    def test_default_without_castellano_exits_three_and_downloads_nothing(self):
+    def test_default_without_vo_exits_three_and_downloads_nothing(self):
         with tempfile_root() as root, resolves_to(MOVIE), \
              audios_are([VOSE_TRACK, LATINO_TRACK]), \
              mock.patch.object(dl, "download_item") as download:
@@ -221,7 +253,7 @@ class CliBlockTest(unittest.TestCase):
         self.assertEqual(code, dl.EXIT_AUDIO)
         download.assert_not_called()
         # idioma pedido, audios reales y el flag que autoriza
-        self.assertIn("castellano", out)
+        self.assertIn("AUDIO: pediste vo", out)
         self.assertIn("SUBTITULADO · Principal", out)
         self.assertIn("LATINO · Waaw", out)
         self.assertIn("--audio latino", out)
@@ -240,20 +272,22 @@ class CliBlockTest(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertTrue(payload["needs_decision"])
         self.assertEqual(payload["reason"], "audio_language_unavailable")
-        self.assertEqual(payload["requested_audio"], "castellano")
+        self.assertEqual(payload["requested_audio"], "vo")
         self.assertEqual([a["label"] for a in payload["audios"]],
                          ["SUBTITULADO · Principal", "LATINO · Waaw"])
         self.assertEqual([a["source"] for a in payload["audios"]],
                          ["pelisflix", "pelisflix"])
         self.assertEqual([c["title"] for c in payload["candidates"]], ["The Matrix"])
         self.assertIsNotNone(payload["error"])
-        self.assertIn("castellano", err)
+        self.assertIn("AUDIO: pediste vo", err)
 
-    def test_framextv_only_under_auto_requires_confirmation(self):
+    def test_framextv_only_under_auto_requires_confirmation_for_an_explicit_dub(self):
         with tempfile_root() as root, resolves_to(ENGLISH_ONLY), \
              audios_are([FRAMEXTV_TRACK]), \
              mock.patch.object(dl, "download_item") as download:
-            code, out, err = run_cli(["the matrix", "--root", str(root), "--json"])
+            code, out, err = run_cli(
+                ["the matrix", "--root", str(root), "--audio", "castellano", "--json"]
+            )
         payload = json.loads(out)
         self.assertEqual(code, 3)
         download.assert_not_called()
@@ -262,12 +296,25 @@ class CliBlockTest(unittest.TestCase):
         self.assertEqual(payload["audios"][0]["audio"], "vo")
         self.assertIn("framextv", err)
 
+    def test_framextv_only_downloads_under_the_default_vo(self):
+        """framextv es el original: con VO por defecto no hay nada que confirmar."""
+        with tempfile_root() as root, resolves_to(ENGLISH_ONLY), \
+             audios_are([FRAMEXTV_TRACK]), \
+             mock.patch.object(dl, "download_item", side_effect=settled) as download:
+            code, _out, _err = run_cli(["the matrix", "--root", str(root)])
+        self.assertEqual(code, 0)
+        decision = download.call_args.kwargs["decision"]
+        self.assertEqual(decision["requested_audio"], "vo")
+        self.assertEqual(decision["chosen"]["audio"], "vo")
+        self.assertIsNone(decision["consent"])
+
     def test_fuente_framextv_is_consent_and_reports_the_track(self):
         with tempfile_root() as root, resolves_to(ENGLISH_ONLY), \
              audios_are([FRAMEXTV_TRACK]), \
              mock.patch.object(dl, "download_item", side_effect=settled) as download:
             code, out, _err = run_cli(
-                ["the matrix", "--root", str(root), "--fuente", "framextv"]
+                ["the matrix", "--root", str(root), "--fuente", "framextv",
+                 "--audio", "castellano"]
             )
         self.assertEqual(code, 0)
         decision = download.call_args.kwargs["decision"]
@@ -295,7 +342,9 @@ class CliBlockTest(unittest.TestCase):
         with tempfile_root() as root, resolves_to(MOVIE), \
              audios_are([CASTELLANO_TRACK, VOSE_TRACK]), \
              mock.patch.object(dl, "download_item") as download:
-            code, out, _err = run_cli(["the matrix", "--root", str(root), "--dry-run"])
+            code, out, _err = run_cli(
+                ["the matrix", "--root", str(root), "--dry-run", "--audio", "castellano"]
+            )
             self.assertEqual(list(Path(root).iterdir()), [])
         self.assertEqual(code, 0)
         download.assert_not_called()
@@ -369,7 +418,9 @@ class CliAlternativesTest(unittest.TestCase):
              resolves_to(self.BLOCKED, candidates), \
              self._audios_by_title(self._tracks()), \
              mock.patch.object(dl, "download_item") as download:
-            code, out, _err = run_cli(["obsesion", "--root", str(root), "--json"])
+            code, out, _err = run_cli(
+                ["obsesion", "--root", str(root), "--json", "--audio", "castellano"]
+            )
         payload = json.loads(out)  # stdout sigue siendo un único objeto JSON
         self.assertEqual(code, 3)
         self.assertFalse(payload["ok"])
@@ -391,7 +442,9 @@ class CliAlternativesTest(unittest.TestCase):
              resolves_to(self.BLOCKED, candidates), \
              self._audios_by_title(self._tracks()), \
              mock.patch.object(dl, "download_item") as download:
-            code, out, _err = run_cli(["obsesion", "--root", str(root)])
+            code, out, _err = run_cli(
+                ["obsesion", "--root", str(root), "--audio", "castellano"]
+            )
         self.assertEqual(code, 3)
         download.assert_not_called()
         self.assertIn("2. Obsesión (2016)", out)
@@ -402,7 +455,9 @@ class CliAlternativesTest(unittest.TestCase):
         with tempfile_root() as root, resolves_to(ENGLISH_ONLY), \
              audios_are([FRAMEXTV_TRACK]), \
              mock.patch.object(dl, "download_item") as download:
-            code, out, _err = run_cli(["the matrix", "--root", str(root)])
+            code, out, _err = run_cli(
+                ["the matrix", "--root", str(root), "--audio", "castellano"]
+            )
         self.assertEqual(code, 3)
         download.assert_not_called()
         self.assertIn(
@@ -414,7 +469,9 @@ class CliAlternativesTest(unittest.TestCase):
         with tempfile_root() as root, resolves_to(ENGLISH_ONLY), \
              audios_are([FRAMEXTV_TRACK]), \
              mock.patch.object(dl, "download_item"):
-            code, out, _err = run_cli(["the matrix", "--root", str(root), "--json"])
+            code, out, _err = run_cli(
+                ["the matrix", "--root", str(root), "--json", "--audio", "castellano"]
+            )
         payload = json.loads(out)
         self.assertEqual(code, 3)
         self.assertEqual(payload["alternatives"], [])
@@ -436,7 +493,9 @@ class CliAlternativesTest(unittest.TestCase):
              resolves_to(self.BLOCKED, candidates), \
              mock.patch.object(dl, "item_audios", side_effect=fake), \
              mock.patch.object(dl, "download_item"):
-            code, out, _err = run_cli(["obsesion", "--root", str(root), "--json"])
+            code, out, _err = run_cli(
+                ["obsesion", "--root", str(root), "--json", "--audio", "castellano"]
+            )
         payload = json.loads(out)
         self.assertEqual(code, 3)  # una fuente caída no cambia el bloqueo
         self.assertEqual(payload["alternatives"], [])
@@ -449,8 +508,10 @@ class PreserveExistingContractTest(unittest.TestCase):
     def test_legacy_json_keys_are_still_there(self):
         with tempfile_root() as root, resolves_to(MOVIE), \
              audios_are([CASTELLANO_TRACK]):
-            code, out, _err = run_cli(["the matrix", "--dry-run", "--json",
-                                       "--root", str(root)])
+            code, out, _err = run_cli(
+                ["the matrix", "--dry-run", "--json",
+                 "--root", str(root), "--audio", "castellano"]
+            )
         payload = json.loads(out)
         self.assertEqual(code, 0)
         for key in ("ok", "query", "root", "dry_run", "item", "candidates",
@@ -464,7 +525,8 @@ class PreserveExistingContractTest(unittest.TestCase):
              audios_are([CASTELLANO_TRACK]), \
              mock.patch.object(dl, "download_item", side_effect=settled) as download:
             code, _out, _err = run_cli(
-                ["the matrix", "--root", str(root), "--fuente", "pelisflix"]
+                ["the matrix", "--root", str(root), "--fuente", "pelisflix",
+                 "--audio", "castellano"]
             )
         self.assertEqual(code, 0)
         self.assertEqual(download.call_args.kwargs["provider"], "pelisflix")

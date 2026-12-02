@@ -35,21 +35,21 @@ resolves a stream, so a dead source costs a retry, not the download.
 
 ## Language policy
 
-Castellano (peninsular Spanish) is the only audio the CLI accepts by default.
+VO — the original version — is the only audio the CLI accepts by default.
 Before anything is downloaded it reads the language selectors of the title page
 and decides:
 
 | Situation | Result |
 | --- | --- |
-| The title has a Castellano track | That track is used, preferring the one marked as the default/`Principal` server. |
-| The title has no Castellano track | **Nothing is downloaded.** The audios that do exist are listed, with their real labels, and the exact flags that would authorise one are printed. Exit `3`. |
-| Only `framextv` resolves the title (`auto`) | **Nothing is downloaded.** framextv is English-only, so English is never taken silently. Exit `3`, reason `english_only_source_requires_confirmation`. |
+| The title has a VO track | That track is used, preferring the one marked as the default/`Principal` server. |
+| The title has no VO track | **Nothing is downloaded.** The audios that do exist are listed, with their real labels, and the exact flags that would authorise one are printed. Exit `3`. |
+| Only `framextv` resolves the title (`auto`) | framextv carries the original English track, labelled `vo`, so the run proceeds with no consent step. |
 | Another candidate of the same search has the language | The block still applies to the chosen candidate, but the message and `alternatives` list every candidate that does have it, with the `--pick N` that takes one. |
-| `--fuente framextv` was given | Counts as explicit consent: the run proceeds and reports the English track it will use. |
-| `--audio latino\|vose\|vo\|any` | Explicit consent for that language. The track is still reported before downloading. |
+| `--audio castellano\|latino\|vose\|vo\|any` | Explicit consent for that language. The track is still reported before downloading. |
+| `--audio castellano` while only `framextv` resolves the title | An explicit dub request the source cannot serve: exit `3`, reason `english_only_source_requires_confirmation`. `--fuente framextv` records the consent. |
 
 A page label the parser does not recognise is `unknown`: it is never treated as
-Castellano, so it falls into the blocking path.
+VO, so it falls into the blocking path.
 
 The selectors are not a single track: `seriesflix` and `pelisflix` publish one
 block per language (`CASTELLANO Idioma`, `LATINO Idioma`, `SUBTITULADO Idioma`)
@@ -58,8 +58,8 @@ and, inside each block, several servers whose first entry is the default one
 those real labels, never on an assumed track.
 
 The language check also runs a second time on the track that actually resolved:
-if the Castellano embed died and the extractor fell back to another label (or to
-framextv), the run stops before a single segment is fetched.
+if the selected embed died and the extractor fell back to another label, the run
+stops before a single segment is fetched.
 
 In human mode the chosen track is printed as `audio: …` before the download
 starts. With `--json` the object is only written when the run is over, so the
@@ -74,7 +74,7 @@ same command without `--dry-run`; the blocking path (exit `3`) never downloads.
 | --- | --- |
 | `--pick N` | Take candidate `N` from the numbered list (1-based). Without it, an exact unique match is used; several non-exact matches make the query ambiguous and the CLI lists them and exits `2`. |
 | `--fuente {auto,framextv,seriesflix,pelisflix}` | Restrict the search to one source. `auto` (default) uses all of them, merged, with per-source fallback. `--fuente framextv` is also explicit consent for framextv's English audio. |
-| `--audio {castellano,latino,vose,vo,any}` | Accepted audio language. Default `castellano`, the only value that authorises a download by itself. `any` takes whatever track the title has, still reporting which one. See [Language policy](#language-policy). |
+| `--audio {castellano,latino,vose,vo,any}` | Accepted audio language. Default `vo` (the original version), the only value that authorises a download by itself. `any` takes whatever track the title has, still reporting which one. See [Language policy](#language-policy). |
 | `--force` | Download even if the target file already exists. Without it, an existing file is verified with ffprobe and reported as skipped. |
 
 ### Where the files go
@@ -151,7 +151,7 @@ wins over the config file.
 | --- | --- | --- |
 | `VERDUFLIX_CONFIG` | `$XDG_CONFIG_HOME/verduflix/config.toml`, else `$HOME/.config/verduflix/config.toml` | Explicit path of the TOML configuration file. |
 | `VERDUFLIX_MEDIA_ROOT` | `/srv/media` | Library root; equivalent to `--root`. `--root` wins. |
-| `VERDUFLIX_AUDIO` | `castellano` | Default audio language; equivalent to `--audio`. |
+| `VERDUFLIX_AUDIO` | `vo` | Default audio language; equivalent to `--audio`. |
 | `VERDUFLIX_SOURCES` | `framextv,seriesflix,pelisflix` | Enabled sources for `--fuente auto`, comma-separated. |
 | `VERDUFLIX_WORKERS` | `2` | Default parallel segment downloads; equivalent to `--workers`. |
 | `VERDUFLIX_SUBS` | unset | Default subtitle language; equivalent to `--subs LANG`. |
@@ -191,13 +191,13 @@ has to branch on the shape — only on the values.
 | `item` | object \| null | The resolved candidate: `{title, year, type, sources}`. |
 | `candidates` | array | Every ranked candidate, same shape as `item`. Present on ambiguity errors so the caller can pick. |
 | `targets` | array | Planned files: `{path, season, episode, name}`. Populated by `--dry-run`; empty on a normal download. |
-| `requested_audio` | string | The `--audio` value in effect (`castellano` unless overridden). |
+| `requested_audio` | string | The `--audio` value in effect (`vo` unless overridden). |
 | `chosen_audio` | object \| null | Track used (or that would be used): `{source, audio, label, url}`. `null` when the run was blocked. |
 | `audios` | array | Every audio the title actually offers, same shape as `chosen_audio`. Populated on the blocking path so the caller can present the alternatives. |
 | `needs_decision` | bool | `true` when the run stopped because the language had to be chosen by a human. |
 | `reason` | string \| null | Why it stopped: `audio_language_unavailable` or `english_only_source_requires_confirmation`. `null` on success. |
 | `alternatives` | array | Candidates of the same search that **do** offer `requested_audio`, as `{pick, title, year, audio, source}`. Filled on the blocking path (at most the first 10 candidates are probed); `[]` when there is none or on success. |
-| `consent` | string \| null | The explicit authorisation that allowed a non-Castellano track (`--fuente framextv`), else `null`. |
+| `consent` | string \| null | The explicit authorisation that let an explicit dub request through on the English-only framextv source (`--fuente framextv`), else `null`. |
 | `outputs` | array | Files written by this run: `{path, bytes, duration}`. `duration` is seconds as reported by ffprobe. |
 | `skipped` | array | Paths that already existed and were verified, therefore not re-downloaded. |
 | `failures` | array | Human-readable failure lines (`"<file>: <reason>"`), one per file that failed. |
@@ -242,7 +242,7 @@ Both write
 ### Dry-run
 
 ```bash
-$ python3 tools/framextv_dl.py "breaking bad s1e1" --dry-run
+$ python3 tools/framextv_dl.py "breaking bad s1e1" --dry-run --audio castellano
 Plan (serie): Breaking Bad (2008) — temporada 1
   audio: castellano: CASTELLANO Idioma · 01 CASTELLANO HD • Principal (seriesflix)
   raíz: /srv/media
@@ -255,11 +255,11 @@ Plan (serie): Breaking Bad (2008) — temporada 1
 and reads the language selectors of the title page, but never resolves a stream
 and never writes.
 
-### No Castellano: stop and ask
+### No VO: stop and ask
 
 ```bash
 $ python3 tools/framextv_dl.py "relatos salvajes"
-AUDIO: pediste castellano y este título no ofrece esa pista.
+AUDIO: pediste vo y este título no ofrece esa pista.
 Nada se descargó.
 
 Audios disponibles para este título:
@@ -271,12 +271,11 @@ Para autorizar otro idioma, repetí el mismo comando con:
 ```
 
 Exit `3`, nothing downloaded. The same run with `--audio latino` proceeds.
-
 If another candidate of the same search does have the requested language, the
 block is about the chosen candidate only, and the message names the way out:
 
 ```bash
-$ python3 tools/framextv_dl.py "obsesion"
+$ python3 tools/framextv_dl.py "obsesion" --audio castellano
 AUDIO: pediste castellano y este título no ofrece esa pista.
 Nada se descargó.
 La única fuente que resuelve este candidato es framextv, que solo tiene inglés: hace falta pedirlo explícitamente.
@@ -294,12 +293,15 @@ Nothing is auto-picked: `--pick 5` is the user's decision. The same data is in
 the JSON block (`alternatives`), and when no candidate qualifies the message is
 the old one.
 
-When framextv is the only source that resolves a title, the same exit `3`
-applies with `reason: english_only_source_requires_confirmation`; either
-`--audio any`/`--audio vo` or an explicit `--fuente framextv` is needed:
+framextv carries only the original English track, labelled `vo`, so a title that
+only framextv resolves is the default path and needs no consent step. The
+confirmation still exists for an explicit dub request: asking for `castellano`
+while framextv is the only source exits `3` with
+`reason: english_only_source_requires_confirmation`, and `--fuente framextv`
+records the consent:
 
 ```bash
-$ python3 tools/framextv_dl.py "the matrix" --fuente framextv --dry-run
+$ python3 tools/framextv_dl.py "the matrix" --audio castellano --fuente framextv --dry-run
 Plan (película): The Matrix (1999)
   audio: castellano: English (original) (framextv) [autorizado por --fuente framextv]
   ...
@@ -307,8 +309,12 @@ Plan (película): The Matrix (1999)
 
 ### JSON mode
 
+The command below asks for `castellano` on purpose, to show a dub. **Omit
+`--audio` and the default is `vo`** (the original version); a title with no VO
+track then blocks with exit `3` instead.
+
 ```bash
-$ python3 tools/framextv_dl.py "the matrix" --dry-run --json | python3 -m json.tool
+$ python3 tools/framextv_dl.py "the matrix" --dry-run --json --audio castellano | python3 -m json.tool
 {
     "ok": true,
     "query": "the matrix",
@@ -347,7 +353,7 @@ $ python3 tools/framextv_dl.py "the matrix" --dry-run --json | python3 -m json.t
 A blocked title returns exit `3` and a single object with `ok: false`:
 
 ```bash
-$ python3 tools/framextv_dl.py "relatos salvajes" --dry-run --json
+$ python3 tools/framextv_dl.py "relatos salvajes" --dry-run --json --audio castellano
 {"ok": false, ..., "requested_audio": "castellano", "chosen_audio": null,
  "audios": [{"source": "pelisflix", "audio": "latino",
              "label": "LATINO Idioma · 01 LATINO HD • Nuuuppp", "url": "https://nupload.my/watch/..."}],
@@ -361,7 +367,7 @@ When a lower-ranked candidate does have the requested language, the same blockin
 object carries it (and `error` names the `--pick`):
 
 ```bash
-$ python3 tools/framextv_dl.py "obsesion" --json
+$ python3 tools/framextv_dl.py "obsesion" --json --audio castellano
 {"ok": false, ..., "reason": "english_only_source_requires_confirmation",
  "alternatives": [{"pick": 5, "title": "Obsesión", "year": "2016",
                   "audio": "castellano", "source": "pelisflix"}],
@@ -371,7 +377,7 @@ $ python3 tools/framextv_dl.py "obsesion" --json
 A real download in JSON mode reports what landed:
 
 ```bash
-$ python3 tools/framextv_dl.py "breaking bad s1e1" --json
+$ python3 tools/framextv_dl.py "breaking bad s1e1" --json --audio castellano
 {"ok": true, "query": "breaking bad s1e1", "root": "/srv/media", "dry_run": false, ...,
  "requested_audio": "castellano", "chosen_audio": {"source": "seriesflix", "audio": "castellano", ...},
  "outputs": [{"path": "/srv/media/tv/Breaking Bad (2008)/Season 01/Breaking Bad (2008) - S01E01 - Pilot.mp4",

@@ -48,15 +48,15 @@ Configuración (S11):
     python3 tools/framextv_dl.py config doctor         # rutas, permisos, ffmpeg
     Precedencia: flag > entorno > fichero > default. Ver docs/CONFIG.md.
 
-Idioma (--audio): castellano peninsular por defecto. Si el título no tiene pista
-castellano no se descarga nada: se listan los audios disponibles y se sale con 3.
-Un idioma distinto se autoriza con --audio latino|vose|vo|any, y el inglés de
-framextv también con --fuente framextv.
+Idioma (--audio): VO (versión original) por defecto. Si el título no tiene pista
+VO no se descarga nada: se listan los audios disponibles y se sale con 3.
+Cualquier otro idioma hay que pedirlo explícitamente, con
+--audio castellano|latino|vose|any.
 
 Variables de entorno:
     VERDUFLIX_CONFIG       ruta explícita del fichero de configuración TOML
     VERDUFLIX_MEDIA_ROOT   raíz de biblioteca (default: /srv/media)
-    VERDUFLIX_AUDIO        idioma de audio por defecto (default: castellano)
+    VERDUFLIX_AUDIO        idioma de audio por defecto (default: vo)
     VERDUFLIX_SOURCES      fuentes habilitadas, separadas por coma (default: las tres)
     VERDUFLIX_WORKERS      descargas de segmento en paralelo (default: 2)
     VERDUFLIX_SUBS         idioma de subtítulos por defecto (default: desactivado)
@@ -1947,8 +1947,8 @@ def download_query(
 ) -> Result:
     """Resuelve el texto a un Item y delega la descarga en `download_item`.
 
-    Antes de descargar se comprueba el idioma (S9): si no hay pista castellano y
-    no se pidió otro idioma, lanza `AudioDecisionRequired` sin tocar segmentos.
+    Antes de descargar se comprueba el idioma (S9): si no hay pista VO y no se
+    pidió otro idioma, lanza `AudioDecisionRequired` sin tocar segmentos.
     """
     _term, provider, item, candidates, season, episode = _resolve_query(
         text, pick, provider
@@ -2206,9 +2206,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="fuente de los datos (default: auto = todas, con fallback). "
                          "--fuente framextv es consentimiento explícito para su inglés")
     ap.add_argument("--audio", choices=list(apol.AUDIO_CHOICES), default=vfc.value("audio"),
-                    help="idioma de audio aceptado (default: castellano). Solo 'castellano' "
-                         "autoriza una descarga por sí solo; si no existe y no se pide otro "
-                         "idioma, no se descarga nada y se sale con 3. 'any' acepta "
+                    help="idioma de audio aceptado (default: vo = versión original). "
+                         "Solo 'vo' autoriza una descarga por sí solo; si no existe y no se "
+                         "pide otro idioma, no se descarga nada y se sale con 3. 'any' acepta "
                          "cualquier pista disponible")
     ap.add_argument("--json", action="store_true",
                     help="emitir UN objeto JSON por stdout (nada más; errores a stderr)")
