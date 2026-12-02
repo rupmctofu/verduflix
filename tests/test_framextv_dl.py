@@ -547,6 +547,21 @@ class ApiProviderTest(unittest.TestCase):
         self.assertIn("unknown_provider", str(ctx.exception))
         self.assertNotIn("API no disponible", str(ctx.exception))
 
+    def test_a_server_error_with_a_json_body_is_still_an_outage(self):
+        """Un 5xx con cuerpo JSON es una caída, no un rechazo semántico."""
+        broken = mock.Mock(status_code=503)
+        broken.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            "503", response=broken
+        )
+        broken.json.return_value = {"error": "upstream unavailable", "code": "origin_down"}
+        with mock.patch.object(dl, "_http_get", return_value=broken), \
+             mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
+            with self.assertRaises(dl.FrameXError) as ctx:
+                dl._api_call("/api/stream", {"provider": "bowler"})
+        message = str(ctx.exception)
+        self.assertIn("API no disponible", message)
+        self.assertNotIn("rechazó", message)
+
     def test_transport_failure_still_tries_the_next_mirror(self):
         dead = mock.Mock(status_code=503)
         dead.raise_for_status.side_effect = requests.exceptions.HTTPError("503", response=dead)

@@ -687,6 +687,12 @@ def _api_rejection(exc: Exception) -> str | None:
     response = getattr(exc, "response", None)
     if response is None:
         return None
+    # Solo un 4xx es un rechazo semántico. Un 5xx con cuerpo JSON es una caída
+    # del espejo (u origen), y decir "el API rechazó" ahí manda a mirar donde no
+    # está el problema.
+    status = getattr(response, "status_code", 0) or 0
+    if not 400 <= status < 500:
+        return None
     try:
         data = response.json()
     except Exception:
