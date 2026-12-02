@@ -207,11 +207,21 @@ def _provider_module(provider: str):
 _FRAMEXTV_MEMO: dict[str, list[Item]] = {}
 
 
+@contextlib.contextmanager
+def _framextv_memo():
+    """Vida explícita del memo: solo existe mientras dura una resolución."""
+    _FRAMEXTV_MEMO.clear()
+    try:
+        yield
+    finally:
+        _FRAMEXTV_MEMO.clear()
+
+
 def _framextv_search(term: str) -> list[Item]:
     """Una sola petición a frameXTV por término, dentro de una resolución."""
     if term not in _FRAMEXTV_MEMO:
         _FRAMEXTV_MEMO[term] = search(term)
-    return _FRAMEXTV_MEMO[term]
+    return list(_FRAMEXTV_MEMO[term])
 
 
 def provider_search(term: str, provider: str = "framextv") -> list[Item]:
@@ -230,12 +240,26 @@ def provider_episodes(item: Item, season: int, provider: str = "framextv") -> li
 
 
 def provider_stream(
-    item: Item, season: int, episode: int, provider: str = "framextv", on_step: callable | None = None
+    item: Item, season: int, episode: int, provider: str = "framextv",
+    on_step: callable | None = None, deadline: float | None = None,
 ) -> tuple[Source, list[Subtitle]]:
     module = _provider_module(provider)
     if module is None:
         return stream_sources(item, season, episode)
-    return module.stream(item, season, episode, on_step=on_step)
+    return module.stream(item, season, episode, on_step=on_step, deadline=deadline)
+
+
+def scrape_deadline() -> float | None:
+    """Un solo presupuesto para toda la cadena de fuentes de una resolución.
+
+    Sin esto cada fuente arrancaría su propio `RESOLVE_DEADLINE`, así que un
+    fallback entre tres fuentes podría tardar tres veces el presupuesto.
+    """
+    try:
+        import scrape_common  # import perezoso: scrape_common importa este módulo
+    except Exception:
+        return None
+    return time.monotonic() + scrape_common.RESOLVE_DEADLINE
 
 
 def item_providers(item: Item, provider: str = "auto") -> list[str]:
@@ -1018,10 +1042,18 @@ def resolve_item(
     `pick` (1-based) elige un candidato; `pick == 0` deja que el llamador decida
     si es ambiguo.
     """
+    with _framextv_memo():
+        return _resolve_item(text, provider=provider, pick=pick)
+
+
+def _resolve_item(
+    text: str, provider: str = "auto", pick: int = 0
+) -> tuple[Item, list[Item], int | None, int | None]:
+    """Cuerpo de `resolve_item`, con el memo ya acotado por el llamador."""
+
     term, season, episode = parse_query(text)
     if not term:
         raise FrameXError("consulta vacía")
-    _FRAMEXTV_MEMO.clear()  # cada resolución vuelve a preguntar a la API
     provider = (provider or "auto").strip().lower()
     if provider != "auto":
         _provider_module(provider)  # falla claro antes de tocar la red
@@ -1176,11 +1208,12 @@ def stream_with_fallback(
     motivos (los últimos 3) para que el usuario vea por qué.
     """
     attempts = _stream_attempts(item, provider)
+    deadline = scrape_deadline()  # uno para todas las fuentes, no uno por fuente
     errors: list[str] = []
     for name, candidate in attempts:
         try:
             source, subtitles = provider_stream(
-                candidate, season, episode, name, on_step=on_step
+                candidate, season, episode, name, on_step=on_step, deadline=deadline
             )
             return source, subtitles, name
         except FrameXError as exc:

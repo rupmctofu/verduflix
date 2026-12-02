@@ -595,7 +595,7 @@ class ResolvedTrackGuardTest(unittest.TestCase):
         decision = apol.decide("castellano", [CASTELLANO_TRACK])
         calls = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             calls.append(episode)
             return source, []
 

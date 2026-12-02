@@ -770,7 +770,7 @@ class StreamFallbackTest(unittest.TestCase):
     def test_second_source_resolves_when_the_first_fails(self):
         seen: list[str] = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             seen.append(provider)
             if provider == "pelisflix":
                 raise dl.FrameXError("pelisflix sin fuente")
@@ -787,7 +787,7 @@ class StreamFallbackTest(unittest.TestCase):
         self.assertEqual([s.get("step") for s in steps], ["source_failed"])
 
     def test_all_sources_failing_gives_an_aggregated_error(self):
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             raise dl.FrameXError(f"{provider} roto")
 
         with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
@@ -800,7 +800,7 @@ class StreamFallbackTest(unittest.TestCase):
     def test_item_without_sources_uses_the_provider(self):
         plain = dl.Item("603", "The Matrix", "movie", "1999")
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             return dl.Source(f"u-{provider}"), []
 
         with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
@@ -808,7 +808,7 @@ class StreamFallbackTest(unittest.TestCase):
         self.assertEqual((source.url, used), ("u-pelisflix", "pelisflix"))
 
     def test_download_item_surfaces_every_failed_source(self):
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             raise dl.FrameXError(f"{provider} roto")
 
         with mock.patch.object(dl, "provider_stream", side_effect=fake_stream):
@@ -843,7 +843,7 @@ class StreamFallbackSourceIdsTest(unittest.TestCase):
     def test_second_source_receives_its_own_id(self):
         seen: list[tuple] = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             seen.append((provider, item.id, item.title, item.type, item.year,
                          item.poster, item.sources))
             if provider == "pelisflix":
@@ -868,7 +868,7 @@ class StreamFallbackSourceIdsTest(unittest.TestCase):
     def test_season_and_episode_reach_every_source(self):
         seen: list[tuple] = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             seen.append((provider, item.id, season, episode))
             raise dl.FrameXError("sin fuente")
 
@@ -887,7 +887,7 @@ class StreamFallbackSourceIdsTest(unittest.TestCase):
         )
         seen: list[tuple[str, str]] = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             seen.append((provider, item.id))
             raise dl.FrameXError("sin fuente")
 
@@ -897,7 +897,7 @@ class StreamFallbackSourceIdsTest(unittest.TestCase):
         self.assertEqual(seen, [("pelisflix", "the-matrix-b-x1"), ("framextv", "603")])
 
     def test_all_sources_failing_aggregates_each_reason(self):
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             raise dl.FrameXError(f"{provider} roto ({item.id})")
 
         steps: list[dict] = []
@@ -914,7 +914,7 @@ class StreamFallbackSourceIdsTest(unittest.TestCase):
                         ("pelisflix", "framextv"))
         seen: list[tuple[str, str]] = []
 
-        def fake_stream(item, season, episode, provider="framextv", on_step=None):
+        def fake_stream(item, season, episode, provider="framextv", on_step=None, deadline=None):
             seen.append((provider, item.id))
             return dl.Source(f"u-{provider}"), []
 
@@ -1014,8 +1014,6 @@ class PosterTest(unittest.TestCase):
         self.assertEqual(sfx.parse_cards(html)[0].poster, "https://s.seriesflixhd.pw/x.webp")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class SeasonQueryTest(unittest.TestCase):
@@ -1049,3 +1047,7 @@ class SeasonQueryTest(unittest.TestCase):
             item, _c, season, episode = dl.resolve_item("this is us")
         self.assertEqual(item.type, "movie")
         self.assertEqual((season, episode), (None, None))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

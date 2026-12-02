@@ -123,7 +123,8 @@ def audios(
 
 
 def stream(
-    item: dl.Item, season: int | None = None, episode: int | None = None, on_step=None
+    item: dl.Item, season: int | None = None, episode: int | None = None, on_step=None,
+    deadline: float | None = None,
 ) -> tuple[dl.Source, list]:
     """Resuelve el m3u8 de la película o del episodio. Sin subtítulos.
 
@@ -131,4 +132,4 @@ def stream(
     para mantener la firma común de los adaptadores.
     """
     url = page_url(item, season, episode)
-    return scrape_common.resolve_stream(SITE, url, on_step=on_step)
+    return scrape_common.resolve_stream(SITE, url, on_step=on_step, deadline=deadline)

@@ -81,8 +81,11 @@ class DownloadSegmentsTest(unittest.TestCase):
                 dl.download_segments(
                     [("https://cdn/0.ts", 1.0), ("https://cdn/1.ts", 1.0)], self.work, workers=2
                 )
-        self.assertIn("segmento 0", str(ctx.exception))
-        self.assertIn("intentos", str(ctx.exception))
+        # Con workers=2 el índice que falla primero depende del orden de
+        # finalización: se afirma que nombra un segmento, no cuál.
+        message = str(ctx.exception)
+        self.assertRegex(message, r"segmento [0-9]+")
+        self.assertIn("intentos", message)
         self.assertFalse((self.work / "concat.ts").exists())
 
     def test_html_instead_of_a_segment_is_rejected(self):

@@ -194,8 +194,6 @@ class SeszPathTest(unittest.TestCase):
         self.assertNotIn("sesz", message)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 
@@ -289,4 +287,6 @@ class ResolveBudgetTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+
+
     unittest.main(verbosity=2)

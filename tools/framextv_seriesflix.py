@@ -105,7 +105,8 @@ def audios(
     return scrape_common.audios_of(SITE, episode_url(item.id, season, episode), fetch=_get)
 
 
-def stream(item: dl.Item, season: int, episode: int, on_step=None) -> tuple[dl.Source, list]:
+def stream(item: dl.Item, season: int, episode: int, on_step=None,
+           deadline: float | None = None) -> tuple[dl.Source, list]:
     """Resuelve el m3u8 del episodio. Sin subtítulos: la fuente no los trae."""
     url = episode_url(item.id, season, episode)
-    return scrape_common.resolve_stream(SITE, url, on_step=on_step)
+    return scrape_common.resolve_stream(SITE, url, on_step=on_step, deadline=deadline)

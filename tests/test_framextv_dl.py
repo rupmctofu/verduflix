@@ -460,8 +460,19 @@ class SessionTest(unittest.TestCase):
         resp = mock.Mock(content=b"\x47" * 188)
         resp.raise_for_status = lambda: None
         per_thread = {}
+        # Las tareas son triviales: sin barrera, el pool puede resolverlo todo en
+        # un hilo y el test se vuelve intermitente. La barrera obliga a que dos
+        # hilos estén vivos a la vez (y falla ruidosamente si eso no pasa).
+        barrier = threading.Barrier(2, timeout=5)
+        lock = threading.Lock()
+        arrivals = {"n": 0}
 
         def fake_get(url, **kwargs):
+            with lock:
+                arrivals["n"] += 1
+                first_two = arrivals["n"] <= 2
+            if first_two:
+                barrier.wait()
             per_thread.setdefault(threading.get_ident(), set()).add(id(dl.session()))
             return resp
 
@@ -478,8 +489,6 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(made.call_count, 2)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class ApiProviderTest(unittest.TestCase):
@@ -515,3 +524,7 @@ class ApiProviderTest(unittest.TestCase):
              mock.patch.object(dl, "API_BASES", ["https://a.test", "https://b.test"]):
             data = dl._api_call("/api/stream", {"provider": "bowler"})
         self.assertEqual(data["sources"][0]["url"], "https://cdn/x.m3u8")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
