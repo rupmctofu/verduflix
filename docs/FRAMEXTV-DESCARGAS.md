@@ -173,7 +173,7 @@ written next to the video as `<name>.es.vtt` or `<name>.es.srt`.
 ## Limits worth knowing
 
 - Segment download concurrency is the only real memory knob, and the default is
-  2: this host has 2 cores and 3.7 GiB of RAM, so raising it does not download
+  2: this host has 2 cores and 2.9 GiB of RAM, so raising it does not download
   faster, it risks OOM inside the runtime's memory cap.
 - A season is downloaded episode by episode; a failing episode is recorded as
   `failed` and the batch continues, and the exit code becomes `1`.

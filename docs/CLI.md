@@ -100,7 +100,7 @@ permissions to the invoking umask (which may be `0077`):
 | --- | --- |
 | `--subs [LANG]` | Also fetch subtitles in `LANG` (default `es`). Only `framextv` provides subtitle tracks; the scraped sources are video-only and ignore this. |
 | `--limit SECONDS` | Download only the first `SECONDS` of the stream. For smoke tests, never for the library. |
-| `--workers N` | Parallel segment downloads (default `2`). This host has 2 cores and 3.7 GiB of RAM: raising it risks OOM, it does not download faster. |
+| `--workers N` | Parallel segment downloads (default `2`). This host has 2 cores and 2.9 GiB of RAM: raising it risks OOM, it does not download faster. |
 
 ### Agent-facing output
 

@@ -115,7 +115,7 @@ SEGMENT_ATTEMPTS = 5
 # existe para que un ffmpeg colgado no bloquee la ejecución para siempre.
 REMUX_TIMEOUT = 900
 
-# Descargas de segmento en paralelo. Este host tiene 2 núcleos y 3.7 GiB de RAM:
+# Descargas de segmento en paralelo. Este host tiene 2 núcleos y 2.9 GiB de RAM:
 # el valor 8 heredado del bot no acelera nada aquí, solo acerca el OOM.
 DEFAULT_WORKERS = vfc.DEFAULTS["workers"]
 
@@ -2261,7 +2261,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--limit", type=float, help="segundos a capturar (prueba, no para biblioteca)")
     ap.add_argument("--workers", type=int, default=vfc.value("workers"),
                     help=f"descargas de segmento en paralelo (default: {vfc.value('workers')}). "
-                         "Este host tiene 2 núcleos y 3.7 GiB de RAM: más workers "
+                         "Este host tiene 2 núcleos y 2.9 GiB de RAM: más workers "
                          "no descarga antes, arriesga quedarse sin memoria (OOM)")
     ap.add_argument("--force", action="store_true", help="re-descargar aunque exista")
     ap.add_argument("--fuente", choices=["auto", *PROVIDERS], default="auto",

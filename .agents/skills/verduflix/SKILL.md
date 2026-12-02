@@ -138,7 +138,7 @@ Do not chmod or re-chown library paths by hand.
 ## Resource limits
 
 Segment downloads run with a bounded thread pool of **2 workers**
-(`--workers N`, default `2`). This host has 2 cores and 3.7 GiB of RAM, so a
+(`--workers N`, default `2`). This host has 2 cores and 2.9 GiB of RAM, so a
 higher count does not download faster; it risks running out of memory. Never
 raise it on your own initiative.
 
@@ -190,7 +190,7 @@ episodes already downloaded: report exactly which ones are missing.
   Ephemeral mirrors are the user's decision to change
   (`VERDUFLIX_SERIESFLIX_BASE` / `VERDUFLIX_PELISFLIX_BASE`).
 - **Do not run parallel downloads or raise `--workers`.** The CLI already uses
-  two segment workers by default, because this host has 2 cores and 3.7 GiB of
+  two segment workers by default, because this host has 2 cores and 2.9 GiB of
   RAM: raising the count risks OOM without downloading faster. Start one
   download, wait, then start the next.
 - **Do not download "to test".** Use `--dry-run` for that. `--limit SECONDS`

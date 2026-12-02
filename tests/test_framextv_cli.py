@@ -279,7 +279,7 @@ class HelpTest(unittest.TestCase):
 
 
 class WorkerDefaultTest(unittest.TestCase):
-    """`--workers` debe ser conservador por defecto (2 núcleos, 3.7 GiB de RAM)."""
+    """`--workers` debe ser conservador por defecto (2 núcleos, 2.9 GiB de RAM)."""
 
     def test_default_is_two_workers(self):
         self.assertEqual(dl.build_parser().parse_args(["consulta"]).workers, 2)
@@ -295,7 +295,7 @@ class WorkerDefaultTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("default: 2", text)
         self.assertIn("2 núcleos", text)
-        self.assertIn("3.7 GiB", text)
+        self.assertIn("2.9 GiB", text)
 
 
 class HumanOutputTest(unittest.TestCase):

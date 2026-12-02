@@ -63,7 +63,7 @@ python3 tools/framextv_dl.py "the matrix" --dry-run --json # plan as JSON
 python3 tools/framextv_dl.py "relatos salvajes" --audio any # accept whatever track exists
 ```
 
-Segment downloads use two workers by default. This host has 2 cores and 3.7 GiB
+Segment downloads use two workers by default. This host has 2 cores and 2.9 GiB
 of RAM, so `--workers N` above that risks running out of memory (the runtime is
 itself capped at 3 GiB); it does not make a download faster.
 
