@@ -1090,6 +1090,17 @@ def resolve_item(
             ))
         items = stamped
 
+    # Una consulta con temporada o episodio solo puede ser una serie: si no se
+    # filtra, una película con el mismo título gana el ranking y el plan sale con
+    # un único destino `.mp4` en `movies/` en vez de la temporada pedida.
+    if season or episode:
+        series_only = [it for it in items if it.is_series]
+        if not series_only:
+            raise NotFound(
+                f"{term!r} con temporada/episodio: ningún candidato es una serie"
+            )
+        items = series_only
+
     ranked = rank_candidates(searched, items)[:MAX_CANDIDATES]
     if pick:
         if pick > len(ranked):
